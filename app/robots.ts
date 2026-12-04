@@ -5,7 +5,19 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/life", "/life/", "/pastacalc", "/pastacalc/", "/lab", "/lab/"],
+      disallow: [
+        "/admin",
+        "/admin/",
+        "/api/",
+        "/life",
+        "/life/",
+        "/pastacalc",
+        "/pastacalc/",
+        "/lab",
+        "/lab/",
+      ],
     },
+    sitemap: "https://incatrailfoods.com/sitemap.xml",
+    host: "https://incatrailfoods.com",
   };
 }

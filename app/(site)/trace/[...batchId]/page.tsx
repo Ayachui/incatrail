@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import TraceBatchClient from "@/components/trace/TraceBatchClient";
+import { buildIncaTraceJsonLd } from "@/lib/seo/schema";
 import { displayTraceLotId } from "@/lib/trace-helpers";
 
 type Props = { params: { batchId: string[] } };
@@ -17,18 +19,43 @@ function decodeBatchId(parts: string[] | string): string {
     .join("/");
 }
 
-export async function generateMetadata({ params }: Props) {
-  const id = displayTraceLotId(decodeBatchId(params.batchId));
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const decoded = decodeBatchId(params.batchId);
+  const id = displayTraceLotId(decoded);
+  const canonicalPath = `/trace/${encodeURIComponent(decoded)}`;
+  const description = `Verified farm origin in Zamora-Chinchipe, 0% fermentation FMAD telemetry, moisture report, and Base L2 NFT traceability passport for cacao lot ${id}.`;
+
   return {
-    title: `Trace ${id} · Inca Trail Foods`,
-    description: "Public lot traceability — Inca Trail Foods",
+    title: `Lot ${id} Traceability Passport`,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      title: `Lot ${id} Traceability Passport | The Inca Trail Foods`,
+      description,
+      url: canonicalPath,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `Lot ${id} Traceability Passport | The Inca Trail Foods`,
+      description,
+    },
   };
 }
 
 export default function TracePage({ params }: Props) {
   const decoded = decodeBatchId(params.batchId);
+  const displayId = displayTraceLotId(decoded);
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(buildIncaTraceJsonLd(decoded, displayId)),
+        }}
+      />
       <div className="mx-auto max-w-lg px-4 pt-8 sm:px-6">
         <Link
           href="/products"

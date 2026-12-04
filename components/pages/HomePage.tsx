@@ -80,7 +80,7 @@ export default function HomePage() {
             <div className="absolute inset-0 z-0 min-h-full w-full">
               <Image
                 src={heroImageSrc}
-                alt=""
+                alt="The Inca Trail Foods — Unfermented heirloom purple Nacional cacao from Zamora-Chinchipe, Ecuador"
                 fill
                 priority
                 className={heroMediaClass}
