@@ -193,6 +193,7 @@ export const OCTOBER_2026_BUYER_WEBSITE = "https://cacao-lovers.ru/";
 export const OCTOBER_2026_BUYER_PHOTO_LOCAL = "/media/cacao/cacao-lovers-buyer.jpg";
 export const OCTOBER_2026_PHYTO_IMAGE_LOCAL = "/media/cacao/certificado-fitosanitario-oct-2026.png";
 export const OCTOBER_2026_BRAND_PACK_PDF = "/cacao-lovers-octubre-2026-brand-pack-ru.pdf";
+export const OCTOBER_2026_CLIENT_GUIDE_PDF = "/cacao-lovers-client-guide-ru.pdf";
 
 export const OCTOBER_2026_EXCLUSIVE_BUYER: TraceExclusiveBuyer = {
   displayName: "Cacao Lovers",

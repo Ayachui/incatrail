@@ -5,6 +5,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import {
   OCTOBER_2026_BRAND_PACK_PDF,
+  OCTOBER_2026_CLIENT_GUIDE_PDF,
   TRACE_BASESCAN_URL,
   TRACE_BURN_TZNK,
   TRACE_EAS_EXPLORER_URL,
@@ -402,6 +403,7 @@ const STORY_UI: Record<
     copyStory: string;
     copied: string;
     brandPackPdf: string;
+    clientGuidePdf: string;
   }
 > = {
   ru: {
@@ -413,6 +415,7 @@ const STORY_UI: Record<
     copyStory: "Скопировать историю",
     copied: "✓ Скопировано",
     brandPackPdf: "Бренд-пакет (PDF · RU)",
+    clientGuidePdf: "Гид для покупателя (RU PDF)",
   },
   es: {
     visitSite: "cacao-lovers.ru ↗",
@@ -423,6 +426,7 @@ const STORY_UI: Record<
     copyStory: "Copiar historia",
     copied: "✓ Copiado",
     brandPackPdf: "Brand Pack (PDF · RU)",
+    clientGuidePdf: "Guía para clientes (RU PDF)",
   },
   en: {
     visitSite: "cacao-lovers.ru ↗",
@@ -433,6 +437,7 @@ const STORY_UI: Record<
     copyStory: "Copy story",
     copied: "✓ Copied",
     brandPackPdf: "Brand Pack (PDF · RU)",
+    clientGuidePdf: "Customer Value Guide (RU PDF)",
   },
 };
 
@@ -589,6 +594,14 @@ function ExclusiveBuyerStoryCard({
           className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-400/25 bg-black/30 px-3 py-2 text-xs font-medium text-amber-200/90 transition hover:border-amber-300/60 hover:text-amber-100"
         >
           {ui.brandPackPdf} ↓
+        </a>
+        <a
+          href={OCTOBER_2026_CLIENT_GUIDE_PDF}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/25"
+        >
+          {ui.clientGuidePdf} ↓
         </a>
       </div>
     </section>
