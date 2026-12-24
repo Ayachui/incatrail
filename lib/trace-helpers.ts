@@ -103,6 +103,32 @@ export type TraceNftAssetRecord = {
   metadata?: Record<string, string | number | boolean>;
 };
 
+export type TraceExclusiveBuyer = {
+  displayName: string;
+  websiteUrl: string;
+  websiteLabel: string;
+  walletAddress: string;
+  photoUrl: string;
+  nftContract?: string;
+  baseProfileUrl?: string;
+  basescanWalletUrl?: string;
+  openseaWalletUrl?: string;
+};
+
+export type TracePhytosanitaryCertificate = {
+  certificateNumber: string;
+  authority: string;
+  issueDate: string;
+  originPlace: string;
+  destinationCountry: string;
+  entryPoint: string;
+  transportMode: string;
+  botanicalName: string;
+  packagesSummary: string;
+  verificationUrl: string;
+  imageUrl: string;
+};
+
 export type TraceBatchLot = {
   id: string;
   productType?: TraceProductType;
@@ -123,6 +149,8 @@ export type TraceBatchLot = {
   };
   nftTokenId?: string;
   nftAsset?: TraceNftAssetRecord;
+  exclusiveBuyer?: TraceExclusiveBuyer;
+  phytosanitaryCertificate?: TracePhytosanitaryCertificate;
   qrCodeUrl?: string;
   stickerImageUrl?: string;
   buyerStory?: string;
@@ -158,6 +186,274 @@ export const TRACE_PRODUCT_LABEL: Record<TraceProductType, string> = {
 export const TRACE_BASESCAN_URL = "https://basescan.org";
 export const TRACE_EAS_EXPLORER_URL = "https://base.easscan.org";
 export const TRACE_BURN_TZNK = 500;
+
+export const OCTOBER_2026_BUYER_WALLET = "0x830a5dbeCcf2cc94a0Ac995000e1b316186def09";
+export const OCTOBER_2026_NFT_CONTRACT = "0x65BE637362fE8f2B12907CdfAdEe5c14d2DF93C3";
+export const OCTOBER_2026_BUYER_WEBSITE = "https://cacao-lovers.ru/";
+export const OCTOBER_2026_BUYER_PHOTO_LOCAL = "/media/cacao/cacao-lovers-buyer.jpg";
+export const OCTOBER_2026_PHYTO_IMAGE_LOCAL = "/media/cacao/certificado-fitosanitario-oct-2026.png";
+export const OCTOBER_2026_BRAND_PACK_PDF = "/cacao-lovers-octubre-2026-brand-pack-ru.pdf";
+
+export const OCTOBER_2026_EXCLUSIVE_BUYER: TraceExclusiveBuyer = {
+  displayName: "Cacao Lovers",
+  websiteUrl: OCTOBER_2026_BUYER_WEBSITE,
+  websiteLabel: "cacao-lovers.ru",
+  walletAddress: OCTOBER_2026_BUYER_WALLET,
+  photoUrl: OCTOBER_2026_BUYER_PHOTO_LOCAL,
+  nftContract: OCTOBER_2026_NFT_CONTRACT,
+  baseProfileUrl: `https://base.app/profile/${OCTOBER_2026_BUYER_WALLET}`,
+  basescanWalletUrl: `https://basescan.org/address/${OCTOBER_2026_BUYER_WALLET}`,
+  openseaWalletUrl: `https://opensea.io/${OCTOBER_2026_BUYER_WALLET}`,
+};
+
+export const OCTOBER_2026_PHYTO_CERT: TracePhytosanitaryCertificate = {
+  certificateNumber: "17566799630012614661P",
+  authority: "Agencia de Regulación y Control Fito y Zoosanitario (Agrocalidad · Gobierno del Ecuador)",
+  issueDate: "2026-11-01",
+  originPlace: "Ecuador, Guayas",
+  destinationCountry: "Russian Federation",
+  entryPoint: "Saint Petersburg",
+  transportMode: "Maritime",
+  botanicalName: "Theobroma cacao",
+  packagesSummary: "Cocoa beans whole dried · 38 Box · 570 kg net",
+  verificationUrl: "https://guia.agrocalidad.gob.ec/agrodb/aplicaciones/publico/",
+  imageUrl: OCTOBER_2026_PHYTO_IMAGE_LOCAL,
+};
+
+const OCTOBER_2026_LOT_ID_RE = /(?:^|[-_\s/])(\d{1,2})[_/-]10[_/-]2026(?:\b|-|$)/i;
+const OCTOBER_2026_DATE_RE = /(?:^|\b)2026-10(?:-\d{2})?(?:\b|$)/;
+
+export function sanitizeTraceBatchId(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/\//g, "_")
+    .replace(/[^A-Z0-9_\-]/g, "")
+    .slice(0, 80);
+}
+
+export function canonicalTraceUrl(batchId: string): string {
+  const safe = sanitizeTraceBatchId(batchId) || batchId.trim();
+  return `https://www.incatrailfoods.com/trace/${encodeURIComponent(safe)}`;
+}
+
+const TRACE_MEDIA_ALLOWED_PREFIXES = [
+  "https://storage.googleapis.com/tzunki-2071c.firebasestorage.app/",
+  "https://firebasestorage.googleapis.com/v0/b/tzunki-2071c.firebasestorage.app/",
+];
+
+export function proxyTraceMediaUrl(url?: string | null): string {
+  const clean = (url || "").trim();
+  if (!clean) return "";
+  if (clean.startsWith("/")) return clean;
+  if (TRACE_MEDIA_ALLOWED_PREFIXES.some((prefix) => clean.startsWith(prefix))) {
+    return `/api/trace-media?url=${encodeURIComponent(clean)}`;
+  }
+  return clean;
+}
+
+export function shortWalletAddress(addr: string): string {
+  const clean = (addr || "").trim();
+  if (clean.length <= 12) return clean;
+  return `${clean.slice(0, 6)}…${clean.slice(-4)}`;
+}
+
+export function isOctober2026TraceLot(
+  lotOrId?: string | Pick<TraceBatchLot, "id" | "intake"> | null,
+): boolean {
+  if (!lotOrId) return false;
+  if (typeof lotOrId === "string") return OCTOBER_2026_LOT_ID_RE.test(lotOrId.trim());
+  return (
+    OCTOBER_2026_LOT_ID_RE.test((lotOrId.id || "").trim()) ||
+    OCTOBER_2026_DATE_RE.test((lotOrId.intake?.harvestDate || "").trim())
+  );
+}
+
+export function resolveTraceExclusiveBuyer(
+  lot?: TraceBatchLot | null,
+): TraceExclusiveBuyer | null {
+  if (!lot || !isOctober2026TraceLot(lot) && !lot.exclusiveBuyer) return null;
+  if (lot.exclusiveBuyer) {
+    return {
+      ...OCTOBER_2026_EXCLUSIVE_BUYER,
+      ...lot.exclusiveBuyer,
+      // Always serve local buyer portrait on incatrailfoods.com (never hit tzunki.com).
+      photoUrl: isOctober2026TraceLot(lot)
+        ? OCTOBER_2026_BUYER_PHOTO_LOCAL
+        : proxyTraceMediaUrl(lot.exclusiveBuyer.photoUrl),
+    };
+  }
+  return OCTOBER_2026_EXCLUSIVE_BUYER;
+}
+
+export function resolveTracePhytosanitaryCertificate(
+  lot?: TraceBatchLot | null,
+): TracePhytosanitaryCertificate | null {
+  if (!lot || (!isOctober2026TraceLot(lot) && !lot.phytosanitaryCertificate)) return null;
+  if (lot.phytosanitaryCertificate) {
+    return {
+      ...OCTOBER_2026_PHYTO_CERT,
+      ...lot.phytosanitaryCertificate,
+      // Always serve local certificate scan on incatrailfoods.com.
+      imageUrl: isOctober2026TraceLot(lot)
+        ? OCTOBER_2026_PHYTO_IMAGE_LOCAL
+        : proxyTraceMediaUrl(lot.phytosanitaryCertificate.imageUrl),
+    };
+  }
+  return OCTOBER_2026_PHYTO_CERT;
+}
+
+export function buildTraceBuyerLinks(buyer: TraceExclusiveBuyer, nftTokenId?: string | null) {
+  const wallet = buyer.walletAddress.trim();
+  const contract = buyer.nftContract?.trim() || OCTOBER_2026_NFT_CONTRACT;
+  const tid = (nftTokenId || "").trim();
+  return {
+    websiteUrl: buyer.websiteUrl,
+    websiteLabel:
+      buyer.websiteLabel || buyer.websiteUrl.replace(/^https?:\/\//i, "").replace(/\/$/, ""),
+    basescanWalletUrl: buyer.basescanWalletUrl || `${TRACE_BASESCAN_URL}/address/${wallet}`,
+    baseProfileUrl: buyer.baseProfileUrl || `https://base.app/profile/${wallet}`,
+    openseaWalletUrl: buyer.openseaWalletUrl || `https://opensea.io/${wallet}`,
+    basescanNftUrl: tid
+      ? `${TRACE_BASESCAN_URL}/nft/${contract}/${encodeURIComponent(tid)}`
+      : null,
+    openseaNftUrl: tid
+      ? `https://opensea.io/item/base/${contract}/${encodeURIComponent(tid)}`
+      : null,
+    shortWallet: shortWalletAddress(wallet),
+  };
+}
+
+export type TraceStoryLocale = "es" | "ru" | "en";
+
+export function buildOctober2026TraceStory(lot: TraceBatchLot, locale: TraceStoryLocale) {
+  const lotCode = displayTraceLotId(lot.id);
+  const isPurple = (lot.productType || "purple_gold") !== "fermented";
+  const community = lot.intake?.community?.trim() || "Zamora-Chinchipe";
+  const farmer = lot.intake?.farmerName?.trim() || "";
+  const harvestDate = lot.intake?.harvestDate?.trim() || "2026-10";
+  const netKg =
+    lot.packaging?.totalPackages && lot.packaging?.packageNetWeightKg
+      ? Math.round(lot.packaging.totalPackages * lot.packaging.packageNetWeightKg * 10) / 10
+      : lot.fmadProtocol?.dryWeightKg;
+  const moisture = lot.fmadProtocol?.finalMoisturePercent;
+  const nft = (lot.nftTokenId || lot.nftAsset?.tokenId || "").trim();
+  const burned = Number(lot.totalTznkBurned || 0);
+  const shortWallet = shortWalletAddress(OCTOBER_2026_BUYER_WALLET);
+  const certNo = OCTOBER_2026_PHYTO_CERT.certificateNumber;
+
+  if (locale === "ru") {
+    const productDesc = isPurple
+      ? "живого неферментированного какао Purple Gold (0% ферментации, технология FMAD)"
+      : "отборного эквадорского ферментированного какао";
+    const originLine = farmer ? `${community} (${farmer})` : community;
+    const weightPart = netKg ? `, объём партии ${netKg} кг` : "";
+    const moistPart = moisture ? `, влажность ${moisture}%` : "";
+    const burnedPart =
+      burned > 0
+        ? ` На этом лоте безвозвратно сожжено ${burned.toLocaleString("ru-RU")} $TZNK в поддержку семей Шуар и охраны амазонского леса.`
+        : "";
+    return {
+      kicker: "Эксклюзивная партия · Октябрь 2026",
+      title: "Cacao Lovers — единственный хранитель этого лота и его NFT",
+      paragraphs: [
+        `Лот ${lotCode} — часть исторической октябрьской поставки ${productDesc}, собранного ${harvestDate} в экосистеме ${originLine}, провинция Самора-Чинчипе, Эквадор${weightPart}${moistPart}. Весь урожай напрямую перешёл от производителей Амазонии к единственному покупателю — Cacao Lovers (cacao-lovers.ru).`,
+        `Право владения и цифровая история лота закреплены в сети Base L2${nft ? ` уникальным NFT #${nft}` : ""} на кошельке ${shortWallet}. Каждый этап — от дерева и GPS-координат сбора до стабилизации и упаковки — открыт для независимой проверки без посредников.${burnedPart}`,
+        `Экспортная чистота подтверждена официальным фитосанитарным сертификатом Agrocalidad Эквадора Nº ${certNo} (прямая морская отправка из Эквадора в Санкт-Петербург, 38 коробок / 570 кг нетто). Покупая этот какао у Cacao Lovers, вы держите в руках проверенный дар Амазонии с чистой родословной.`,
+      ],
+      highlights: [
+        { label: "Покупатель", value: "cacao-lovers.ru" },
+        { label: "Кошелёк Base", value: shortWallet },
+        { label: "NFT лота", value: nft ? `#${nft} · Base L2` : "Base L2" },
+        { label: "Сертификат", value: `Nº ${certNo}` },
+      ],
+      shareText: (pageUrl: string) =>
+        [
+          `Лот ${lotCode} — эксклюзивное какао из Амазонии (Эквадор, Самора-Чинчипе) для Cacao Lovers (https://cacao-lovers.ru/).`,
+          isPurple
+            ? "Purple Gold · 0% ферментации · технология бережной стабилизации FMAD."
+            : "Отборное ферментированное какао кооперативов Эквадора.",
+          `Уникальный NFT${nft ? ` #${nft}` : ""} в сети Base · кошелёк ${shortWallet}.`,
+          `Официальный фитосанитарный сертификат Agrocalidad Nº ${certNo}.`,
+          `Проверить происхождение онлайн: ${pageUrl}`,
+        ].join("\n"),
+    };
+  }
+
+  if (locale === "en") {
+    const productDesc = isPurple
+      ? "living unfermented Purple Gold cacao (0% fermentation, FMAD stabilization)"
+      : "select Ecuadorian fermented cacao";
+    const originLine = farmer ? `${community} (${farmer})` : community;
+    const weightPart = netKg ? `, ${netKg} kg lot weight` : "";
+    const moistPart = moisture ? `, ${moisture}% moisture` : "";
+    const burnedPart =
+      burned > 0
+        ? ` ${burned.toLocaleString("en-US")} $TZNK were permanently burned on-chain to support Shuar families and Amazon conservation.`
+        : "";
+    return {
+      kicker: "Exclusive Custody · October 2026 Harvest",
+      title: "Cacao Lovers — Exclusive Buyer & Unique NFT Holder",
+      paragraphs: [
+        `Lot ${lotCode} belongs to the October 2026 release of ${productDesc}, harvested on ${harvestDate} in ${originLine}, Zamora-Chinchipe, Ecuador${weightPart}${moistPart}. This harvest moved directly from Amazonian guardians to one exclusive buyer: Cacao Lovers (cacao-lovers.ru).`,
+        `Its verified provenance is permanently recorded on Base L2${nft ? ` via unique NFT #${nft}` : ""} linked to wallet ${shortWallet}. Every milestone — from grove coordinates to stabilization and packaging — is publicly auditable on-chain.${burnedPart}`,
+        `Export integrity is backed by Ecuador's official Agrocalidad Phytosanitary Export Certificate Nº ${certNo} (direct maritime shipment from Ecuador to Saint Petersburg, 38 boxes / 570 kg net).`,
+      ],
+      highlights: [
+        { label: "Exclusive Buyer", value: "cacao-lovers.ru" },
+        { label: "Base Wallet", value: shortWallet },
+        { label: "Unique NFT", value: nft ? `#${nft} · Base L2` : "Base L2" },
+        { label: "Phyto Cert", value: `Nº ${certNo}` },
+      ],
+      shareText: (pageUrl: string) =>
+        [
+          `Lot ${lotCode} — exclusive Ecuadorian Amazon cacao curated for Cacao Lovers (https://cacao-lovers.ru/).`,
+          isPurple
+            ? "Purple Gold · 0% fermentation · FMAD low-temp stabilization."
+            : "Select Ecuadorian fermented origin cacao.",
+          `Unique Base L2 NFT${nft ? ` #${nft}` : ""} · wallet ${shortWallet}.`,
+          `Agrocalidad Phytosanitary Certificate Nº ${certNo}.`,
+          `Verify full origin passport: ${pageUrl}`,
+        ].join("\n"),
+    };
+  }
+
+  const productDesc = isPurple
+    ? "cacao vivo sin fermentar Purple Gold (0% fermentación, tecnología FMAD)"
+    : "cacao ecuatoriano fermentado de selección";
+  const originLine = farmer ? `${community} (${farmer})` : community;
+  const weightPart = netKg ? `, volumen de ${netKg} kg` : "";
+  const moistPart = moisture ? `, humedad ${moisture}%` : "";
+  const burnedPart =
+    burned > 0
+      ? ` En este lote se quemaron de forma permanente ${burned.toLocaleString("es-EC")} $TZNK en apoyo a las familias Shuar y la conservación de la Amazonía.`
+      : "";
+  return {
+    kicker: "Custodia exclusiva · Cosecha octubre 2026",
+    title: "Cacao Lovers — único comprador y titular del NFT de este lote",
+    paragraphs: [
+      `El lote ${lotCode} forma parte de la edición histórica de octubre 2026 de ${productDesc}, cosechado el ${harvestDate} en ${originLine}, Zamora-Chinchipe, Ecuador${weightPart}${moistPart}. Toda la cosecha pasó directamente desde la Amazonía a un único comprador exclusivo: Cacao Lovers (cacao-lovers.ru).`,
+      `La trazabilidad y custodia digital quedan registradas en Base L2${nft ? ` mediante el NFT único #${nft}` : ""} en la billetera ${shortWallet}. Cada etapa — desde la finca y las coordenadas GPS hasta la estabilización y el envasado — puede verificarse de forma pública e independiente.${burnedPart}`,
+      `La exportación cuenta con el Certificado Fitosanitario oficial de Agrocalidad (Gobierno del Ecuador) Nº ${certNo}, correspondiente al envío marítimo directo desde Ecuador hacia San Petersburgo (38 cajas / 570 kg netos).`,
+    ],
+    highlights: [
+      { label: "Comprador", value: "cacao-lovers.ru" },
+      { label: "Billetera Base", value: shortWallet },
+      { label: "NFT del lote", value: nft ? `#${nft} · Base L2` : "Base L2" },
+      { label: "Certificado", value: `Nº ${certNo}` },
+    ],
+    shareText: (pageUrl: string) =>
+      [
+        `Lote ${lotCode} — cacao exclusivo de la Amazonía ecuatoriana para Cacao Lovers (https://cacao-lovers.ru/).`,
+        isPurple
+          ? "Purple Gold · 0% fermentación · tecnología FMAD."
+          : "Cacao fermentado de origen ecuatoriano.",
+        `NFT único${nft ? ` #${nft}` : ''} en Base L2 · wallet ${shortWallet}.`,
+        `Certificado fitosanitario Agrocalidad Nº ${certNo}.`,
+        `Verificar trazabilidad completa: ${pageUrl}`,
+      ].join("\n"),
+  };
+}
 
 export function displayTraceLotId(raw: string): string {
   return raw.replace(/_/g, "/");

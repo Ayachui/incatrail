@@ -5,6 +5,12 @@ import Link from "next/link";
 import { ShieldCheck, ExternalLink, PackageCheck, Send, Sparkles, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Lang } from "@/lib/i18n/translations";
+import {
+  OCTOBER_2026_EXCLUSIVE_BUYER,
+  isOctober2026TraceLot,
+  proxyTraceMediaUrl,
+  shortWalletAddress,
+} from "@/lib/trace-helpers";
 
 export type PublicB2BLot = {
   id: string;
@@ -420,7 +426,7 @@ export function B2BReserveClient({ mode = "full" }: { mode?: "full" | "preview" 
                     <div className="relative aspect-[16/9] overflow-hidden border-b border-[#3b1c4a]/40 bg-[#140a24]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={lot.heroImageUrl}
+                        src={proxyTraceMediaUrl(lot.heroImageUrl)}
                         alt={lot.subtitle}
                         className="h-full w-full object-cover opacity-90"
                       />
@@ -489,6 +495,35 @@ export function B2BReserveClient({ mode = "full" }: { mode?: "full" | "preview" 
                             {lot.fmadSummary.thermalShockTempC ?? 75}°C →{" "}
                             {lot.fmadSummary.secondaryDryingTempC ?? 40}°C ·{" "}
                             {lot.fmadSummary.finalMoisturePercent ?? "≤8"}% H₂O
+                          </dd>
+                        </div>
+                      ) : null}
+                      {isOctober2026TraceLot(lot.sourceBatchId) ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-400/35 bg-amber-950/20 px-2.5 py-1.5">
+                          <dt className="text-amber-300/90 font-medium">
+                            {lang === "ru"
+                              ? "Эксклюзивный покупатель"
+                              : lang === "en"
+                                ? "Exclusive Buyer"
+                                : "Comprador exclusivo"}
+                          </dt>
+                          <dd className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={OCTOBER_2026_EXCLUSIVE_BUYER.websiteUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-amber-100 underline decoration-amber-400/45 underline-offset-2 hover:text-white"
+                            >
+                              {OCTOBER_2026_EXCLUSIVE_BUYER.websiteLabel} ↗
+                            </a>
+                            <a
+                              href={OCTOBER_2026_EXCLUSIVE_BUYER.basescanWalletUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-mono text-[#c39bd3] hover:text-white underline"
+                            >
+                              {shortWalletAddress(OCTOBER_2026_EXCLUSIVE_BUYER.walletAddress)} ↗
+                            </a>
                           </dd>
                         </div>
                       ) : null}

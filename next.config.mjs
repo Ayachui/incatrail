@@ -36,6 +36,15 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/verify/:path*",
+        destination: "/trace/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/life", destination: "/life/index.html" },

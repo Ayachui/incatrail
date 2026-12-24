@@ -4,12 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import {
+  OCTOBER_2026_BRAND_PACK_PDF,
   TRACE_BASESCAN_URL,
   TRACE_BURN_TZNK,
   TRACE_EAS_EXPLORER_URL,
   TRACE_PRODUCT_LABEL,
+  buildOctober2026TraceStory,
+  buildTraceBuyerLinks,
   buildTraceTimeline,
   burnStageLabel,
+  canonicalTraceUrl,
   displayTraceLotId,
   formatBabaToDryRatio,
   formatEcuadorClock,
@@ -17,20 +21,45 @@ import {
   formatTraceGeo,
   googleMapsSatelliteUrl,
   isOnChainBurn,
-  isSyntheticBurn,
   lotBurnProgress,
   matchEntity,
+  proxyTraceMediaUrl,
   resolveCommunityEntity,
   resolveFarmerEntity,
   resolveShelfLifeDays,
+  resolveTraceExclusiveBuyer,
+  resolveTracePhytosanitaryCertificate,
+  sanitizeTraceBatchId,
   stagePhotosFor,
   type TraceBatchLot,
   type TraceEntity,
+  type TraceExclusiveBuyer,
   type TraceGeo,
   type TraceLotStickerThumb,
+  type TracePhytosanitaryCertificate,
+  type TraceStoryLocale,
 } from "@/lib/trace-helpers";
 
 type Props = { batchId: string };
+
+async function fetchJsonWithRetry<T>(url: string, retries = 2): Promise<{ ok: boolean; status: number; data: T }> {
+  let lastErr: unknown;
+  const delays = [0, 150, 500];
+  for (let i = 0; i <= retries; i++) {
+    if (delays[i]) await new Promise((r) => setTimeout(r, delays[i]));
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as T;
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return { ok: res.ok, status: res.status, data };
+      }
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Network error");
+}
 
 function easScanUrl(uid: string): string {
   return `${TRACE_EAS_EXPLORER_URL}/attestation/view/${uid}`;
@@ -73,7 +102,13 @@ function MediaLightbox({
   compact?: boolean;
 }) {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
-  const unique = useMemo(() => urls.filter((u, i, a) => Boolean(u) && a.indexOf(u) === i), [urls]);
+  const unique = useMemo(
+    () =>
+      urls
+        .filter((u, i, a) => Boolean(u) && a.indexOf(u) === i)
+        .map((u) => proxyTraceMediaUrl(u)),
+    [urls],
+  );
 
   const close = useCallback(() => setOpenIdx(null), []);
   const goPrev = useCallback(() => {
@@ -266,7 +301,7 @@ function PersonCard({
       {photos[0] ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={photos[0]}
+          src={proxyTraceMediaUrl(photos[0])}
           alt=""
           className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ring-teal-500/30"
         />
@@ -281,6 +316,341 @@ function PersonCard({
         <p className="mt-1 text-[11px] text-teal-300/90">Ver perfil →</p>
       </div>
     </button>
+  );
+}
+
+function ExclusiveBuyerPersonCard({
+  buyer,
+  nftTokenId,
+}: {
+  buyer: TraceExclusiveBuyer;
+  nftTokenId?: string | null;
+}) {
+  const links = buildTraceBuyerLinks(buyer, nftTokenId);
+  return (
+    <div className="flex w-full gap-3 rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-950/35 via-black/35 to-teal-950/30 p-3 text-left">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={buyer.photoUrl}
+        alt={buyer.displayName}
+        className="h-16 w-16 shrink-0 rounded-2xl object-cover object-top ring-2 ring-amber-400/50"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] uppercase tracking-wider text-amber-300/90">
+          Comprador exclusivo · Titular del NFT
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+          <p className="truncate text-base font-medium text-amber-50">{buyer.displayName}</p>
+          <span
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40"
+            aria-label="Verified"
+            title="Verified"
+          >
+            ✓
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <a
+            href={links.websiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-100 transition hover:border-amber-300/70 hover:bg-amber-400/20"
+          >
+            {links.websiteLabel} ↗
+          </a>
+          <a
+            href={links.basescanWalletUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 font-mono text-[11px] text-teal-100/90 transition hover:border-teal-300/60 hover:text-white"
+            title={buyer.walletAddress}
+          >
+            Wallet {links.shortWallet} ↗
+          </a>
+          <a
+            href={links.baseProfileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-teal-200/90 transition hover:border-teal-300/60 hover:text-white"
+          >
+            Perfil Base ↗
+          </a>
+          {links.basescanNftUrl && nftTokenId ? (
+            <a
+              href={links.basescanNftUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-full border border-teal-400/35 bg-teal-950/50 px-2.5 py-1 font-mono text-[11px] text-teal-200 transition hover:border-teal-300/70 hover:text-white"
+            >
+              NFT #{nftTokenId} ↗
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const STORY_UI: Record<
+  TraceStoryLocale,
+  {
+    visitSite: string;
+    walletLink: string;
+    baseProfile: string;
+    nftBaseScan: string;
+    openSea: string;
+    copyStory: string;
+    copied: string;
+    brandPackPdf: string;
+  }
+> = {
+  ru: {
+    visitSite: "cacao-lovers.ru ↗",
+    walletLink: "Кошелёк BaseScan ↗",
+    baseProfile: "Профиль Base ↗",
+    nftBaseScan: "BaseScan",
+    openSea: "OpenSea ↗",
+    copyStory: "Скопировать историю",
+    copied: "✓ Скопировано",
+    brandPackPdf: "Бренд-пакет (PDF · RU)",
+  },
+  es: {
+    visitSite: "cacao-lovers.ru ↗",
+    walletLink: "Wallet BaseScan ↗",
+    baseProfile: "Perfil Base ↗",
+    nftBaseScan: "BaseScan",
+    openSea: "OpenSea ↗",
+    copyStory: "Copiar historia",
+    copied: "✓ Copiado",
+    brandPackPdf: "Brand Pack (PDF · RU)",
+  },
+  en: {
+    visitSite: "cacao-lovers.ru ↗",
+    walletLink: "BaseScan Wallet ↗",
+    baseProfile: "Base Profile ↗",
+    nftBaseScan: "BaseScan",
+    openSea: "OpenSea ↗",
+    copyStory: "Copy story",
+    copied: "✓ Copied",
+    brandPackPdf: "Brand Pack (PDF · RU)",
+  },
+};
+
+function ExclusiveBuyerStoryCard({
+  lot,
+  buyer,
+  nftTokenId,
+}: {
+  lot: TraceBatchLot;
+  buyer: TraceExclusiveBuyer;
+  nftTokenId?: string | null;
+}) {
+  const [locale, setLocale] = useState<TraceStoryLocale>("es");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    try {
+      const nav = navigator.language?.toLowerCase() || "";
+      if (nav.startsWith("ru")) setLocale("ru");
+      else if (nav.startsWith("en")) setLocale("en");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const effectiveTokenId = nftTokenId || lot.nftTokenId || lot.nftAsset?.tokenId || null;
+  const story = useMemo(
+    () => buildOctober2026TraceStory(lot, locale),
+    [lot, locale],
+  );
+  const links = useMemo(
+    () => buildTraceBuyerLinks(buyer, effectiveTokenId),
+    [buyer, effectiveTokenId],
+  );
+  const ui = STORY_UI[locale];
+
+  const handleCopy = useCallback(async () => {
+    try {
+      const url = typeof window !== "undefined" ? window.location.href : canonicalTraceUrl(lot.id);
+      await navigator.clipboard.writeText(story.shareText(url));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2600);
+    } catch {
+      /* ignore */
+    }
+  }, [lot.id, story]);
+
+  return (
+    <section className="mt-6 rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-[#0a2017]/95 to-teal-950/40 p-4 pb-5 shadow-lg">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-300">
+            {story.kicker}
+          </p>
+          <h2 className="mt-1 font-serif text-lg leading-snug text-amber-50 sm:text-xl">
+            {story.title}
+          </h2>
+        </div>
+        <div
+          className="inline-flex shrink-0 rounded-full border border-amber-400/30 bg-black/35 p-0.5"
+          role="group"
+          aria-label="Language"
+        >
+          {(["ru", "es", "en"] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLocale(code)}
+              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+                locale === code
+                  ? "bg-amber-400 text-[#0a1d14]"
+                  : "text-amber-100/70 hover:text-amber-50"
+              }`}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-teal-50/90">
+        {story.paragraphs.map((p, idx) => (
+          <p key={idx}>{p}</p>
+        ))}
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {story.highlights.map((h) => (
+          <div key={h.label} className="rounded-xl border border-white/10 bg-black/30 px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-amber-300/75">{h.label}</p>
+            <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-white/95">
+              {h.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <a
+          href={links.websiteUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[38px] items-center rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-semibold text-[#0b2317] transition hover:bg-amber-300"
+        >
+          {ui.visitSite}
+        </a>
+        <a
+          href={links.basescanWalletUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs font-medium text-teal-100 transition hover:border-teal-300/60"
+        >
+          {ui.walletLink}
+        </a>
+        <a
+          href={links.baseProfileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs font-medium text-teal-100 transition hover:border-teal-300/60"
+        >
+          {ui.baseProfile}
+        </a>
+        {links.basescanNftUrl && effectiveTokenId ? (
+          <a
+            href={links.basescanNftUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-teal-400/35 bg-teal-950/45 px-3 py-2 font-mono text-xs text-teal-200 transition hover:border-teal-300/70"
+          >
+            NFT #{effectiveTokenId} · {ui.nftBaseScan} ↗
+          </a>
+        ) : null}
+        {links.openseaNftUrl ? (
+          <a
+            href={links.openseaNftUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs font-medium text-white/85 transition hover:border-amber-300/60"
+          >
+            {ui.openSea}
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-100 transition hover:bg-amber-400/20"
+        >
+          {copied ? ui.copied : ui.copyStory}
+        </button>
+        <a
+          href={OCTOBER_2026_BRAND_PACK_PDF}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-400/25 bg-black/30 px-3 py-2 text-xs font-medium text-amber-200/90 transition hover:border-amber-300/60 hover:text-amber-100"
+        >
+          {ui.brandPackPdf} ↓
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function PhytosanitaryCard({
+  certificate,
+  stepPrefix,
+}: {
+  certificate: TracePhytosanitaryCertificate;
+  stepPrefix?: string;
+}) {
+  const heading = `${stepPrefix ? `${stepPrefix} · ` : ""}Certificado fitosanitario de exportación · Agrocalidad`;
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wider text-teal-300">{heading}</p>
+      <dl className="mt-3 divide-y divide-white/5 text-sm text-white/80">
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5 first:pt-0">
+          <dt className="text-white/50">Certificado Nº</dt>
+          <dd className="font-mono font-medium text-teal-100">{certificate.certificateNumber}</dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5">
+          <dt className="text-white/50">Autoridad</dt>
+          <dd className="text-right text-xs text-white/85 sm:text-sm">{certificate.authority}</dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5">
+          <dt className="text-white/50">Ruta de exportación</dt>
+          <dd className="text-right text-white/90">
+            {certificate.originPlace} → {certificate.entryPoint}, {certificate.destinationCountry}
+          </dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5">
+          <dt className="text-white/50">Producto y carga</dt>
+          <dd className="text-right text-white/90">
+            <span className="italic">{certificate.botanicalName}</span> · {certificate.packagesSummary}
+          </dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5">
+          <dt className="text-white/50">Fecha de emisión</dt>
+          <dd className="font-mono text-white/90">{certificate.issueDate}</dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-1.5 last:pb-0">
+          <dt className="text-white/50">Transporte</dt>
+          <dd className="text-white/90">{certificate.transportMode}</dd>
+        </div>
+      </dl>
+      <div className="mt-3">
+        <a
+          href={certificate.verificationUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center rounded-xl border border-teal-400/35 bg-teal-950/35 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:border-teal-300/65 hover:text-white"
+        >
+          Verificar en portal Agrocalidad ↗
+        </a>
+      </div>
+      <MediaLightbox
+        urls={[certificate.imageUrl]}
+        label="Certificado fitosanitario Agrocalidad"
+      />
+    </div>
   );
 }
 
@@ -478,7 +848,7 @@ function PersonProfileModal({
                     {l.stickerImageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={l.stickerImageUrl}
+                        src={proxyTraceMediaUrl(l.stickerImageUrl)}
                         alt={displayTraceLotId(l.id)}
                         className="h-16 w-16 object-cover"
                       />
@@ -514,29 +884,29 @@ export default function TraceBatchClient({ batchId }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    const safeId = sanitizeTraceBatchId(batchId) || batchId.trim();
     (async () => {
       try {
-        const [lotRes, fRes, oRes, cRes] = await Promise.all([
-          fetch(`/api/campo/batch/${encodeURIComponent(batchId)}`),
-          fetch("/api/campo/entities?kind=farmer"),
-          fetch("/api/campo/entities?kind=operator"),
-          fetch("/api/campo/entities?kind=community"),
+        const [lotResult, fRes, oRes, cRes] = await Promise.all([
+          fetchJsonWithRetry<{ ok?: boolean; lot?: TraceBatchLot; error?: string }>(
+            `/api/campo/batch/${encodeURIComponent(safeId)}`,
+            2,
+          ),
+          fetch("/api/campo/entities?kind=farmer", { cache: "no-store" }).catch(() => null),
+          fetch("/api/campo/entities?kind=operator", { cache: "no-store" }).catch(() => null),
+          fetch("/api/campo/entities?kind=community", { cache: "no-store" }).catch(() => null),
         ]);
-        const data = (await lotRes.json().catch(() => ({}))) as {
-          ok?: boolean;
-          lot?: TraceBatchLot;
-          error?: string;
-        };
-        if (!lotRes.ok || !data.ok || !data.lot) {
+        const data = lotResult.data;
+        if (!lotResult.ok || !data.ok || !data.lot) {
           throw new Error(data.error || "Lote no encontrado");
         }
         if (cancelled) return;
         setLot(data.lot);
         type EntitiesResp = { ok?: boolean; entities?: TraceEntity[] };
         const [f, o, c] = await Promise.all([
-          fRes.ok ? (fRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
-          oRes.ok ? (oRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
-          cRes.ok ? (cRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
+          fRes?.ok ? (fRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
+          oRes?.ok ? (oRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
+          cRes?.ok ? (cRes.json().catch(() => ({})) as Promise<EntitiesResp>) : Promise.resolve({} as EntitiesResp),
         ]);
         if (cancelled) return;
         if (f.ok) setFarmers(f.entities || []);
@@ -558,6 +928,14 @@ export default function TraceBatchClient({ batchId }: Props) {
   const displayFarmerName = linkedFarmer?.name || lot?.intake?.farmerName?.trim() || "";
   const displayFincaName = linkedFinca?.name || lot?.intake?.community?.trim() || "";
 
+  const exclusiveBuyer = useMemo(() => resolveTraceExclusiveBuyer(lot), [lot]);
+  const phytoCert = useMemo(() => resolveTracePhytosanitaryCertificate(lot), [lot]);
+  const effectiveTokenId = lot?.nftAsset?.tokenId || lot?.nftTokenId || null;
+  const buyerLinks = useMemo(
+    () => (exclusiveBuyer ? buildTraceBuyerLinks(exclusiveBuyer, effectiveTokenId) : null),
+    [exclusiveBuyer, effectiveTokenId],
+  );
+
   const stagePhotos = useMemo(() => (lot ? stagePhotosFor(lot) : null), [lot]);
   const timeline = useMemo(() => (lot ? buildTraceTimeline(lot) : null), [lot]);
   const burnProgress = useMemo(() => (lot ? lotBurnProgress(lot) : null), [lot]);
@@ -573,7 +951,8 @@ export default function TraceBatchClient({ batchId }: Props) {
         lot?.fmadProtocol?.warehouseDelivery?.storagePhotos?.length,
     );
   const envaseStepNum = isPurpleGold ? (hasWarehouse ? 5 : 4) : hasWarehouse ? 4 : 3;
-  const chainStepNum = envaseStepNum + 1;
+  const phytoStepNum = phytoCert ? envaseStepNum + 1 : null;
+  const chainStepNum = phytoCert ? envaseStepNum + 2 : envaseStepNum + 1;
   const fmadStepNum = hasWarehouse ? 3 : 2;
   const dryingStepNum = hasWarehouse ? 4 : 3;
 
@@ -606,9 +985,7 @@ export default function TraceBatchClient({ batchId }: Props) {
     return rows;
   }, [lot]);
 
-  const qrTargetUrl =
-    lot?.qrCodeUrl ||
-    `https://incatrailfoods.com/trace/${encodeURIComponent(lot?.id || batchId)}`;
+  const qrTargetUrl = canonicalTraceUrl(lot?.id || batchId);
 
   return (
     <div className="min-h-[85dvh] bg-gradient-to-b from-[#0B2E1A] via-[#0a2418] to-[#06140e] px-4 py-8 text-white">
@@ -654,11 +1031,25 @@ export default function TraceBatchClient({ batchId }: Props) {
               </div>
             )}
 
+            {exclusiveBuyer ? (
+              <ExclusiveBuyerStoryCard
+                lot={lot}
+                buyer={exclusiveBuyer}
+                nftTokenId={effectiveTokenId}
+              />
+            ) : null}
+
             <div className={`${card} mt-6`}>
               <p className="text-xs font-semibold uppercase tracking-wider text-teal-300">
                 Personas vinculadas al lote
               </p>
               <div className="mt-3 space-y-2">
+                {exclusiveBuyer ? (
+                  <ExclusiveBuyerPersonCard
+                    buyer={exclusiveBuyer}
+                    nftTokenId={effectiveTokenId}
+                  />
+                ) : null}
                 {isPurpleGold && (displayFarmerName || linkedFarmer) && (
                   <PersonCard
                     role="Agricultor"
@@ -1002,6 +1393,15 @@ export default function TraceBatchClient({ batchId }: Props) {
                 <StageStoryNotes lot={lot} stage="packaging" />
               </li>
 
+              {phytoCert && (
+                <li className={card}>
+                  <PhytosanitaryCard
+                    certificate={phytoCert}
+                    stepPrefix={phytoStepNum ? String(phytoStepNum) : undefined}
+                  />
+                </li>
+              )}
+
               <li className={card}>
                 <p className="text-xs font-semibold uppercase tracking-wider text-teal-300">
                   {chainStepNum} · Confirmación en blockchain
@@ -1122,16 +1522,79 @@ export default function TraceBatchClient({ batchId }: Props) {
                   </div>
                 )}
 
-                {(lot.nftTokenId || lot.nftAsset?.tokenId) && (
-                  <div className="mt-4 rounded-xl border border-teal-400/25 bg-black/30 p-3">
+                {(effectiveTokenId || exclusiveBuyer) && (
+                  <div className="mt-4 rounded-xl border border-amber-400/25 bg-black/30 p-3">
                     <p className="text-[11px] uppercase tracking-wider text-teal-300">
                       NFT del lote (Almacén)
                     </p>
-                    <p className="mt-1 font-mono text-sm text-teal-100">
-                      Token #{lot.nftAsset?.tokenId || lot.nftTokenId}
-                    </p>
+                    {effectiveTokenId ? (
+                      <p className="mt-1 font-mono text-sm text-teal-100">
+                        Token #{effectiveTokenId}
+                      </p>
+                    ) : null}
+                    {exclusiveBuyer && buyerLinks ? (
+                      <div className="mt-2 space-y-1.5 text-xs text-white/80">
+                        <p>
+                          Comprador exclusivo:{" "}
+                          <a
+                            href={buyerLinks.websiteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-amber-200 underline decoration-amber-400/40 underline-offset-2 hover:text-white"
+                          >
+                            {exclusiveBuyer.displayName} ({buyerLinks.websiteLabel}) ↗
+                          </a>
+                        </p>
+                        <p className="break-all font-mono text-[11px] text-teal-100/85">
+                          Wallet Base: {exclusiveBuyer.walletAddress}
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <a
+                            href={buyerLinks.basescanWalletUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-teal-200 hover:border-teal-300/60 hover:text-white"
+                          >
+                            BaseScan Wallet ↗
+                          </a>
+                          <a
+                            href={buyerLinks.baseProfileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-teal-200 hover:border-teal-300/60 hover:text-white"
+                          >
+                            Perfil Base ↗
+                          </a>
+                          {buyerLinks.basescanNftUrl ? (
+                            <a
+                              href={buyerLinks.basescanNftUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg border border-teal-400/35 bg-teal-950/45 px-2.5 py-1 font-mono text-[11px] text-teal-200 hover:border-teal-300/70 hover:text-white"
+                            >
+                              NFT BaseScan ↗
+                            </a>
+                          ) : null}
+                          {buyerLinks.openseaNftUrl ? (
+                            <a
+                              href={buyerLinks.openseaNftUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-amber-100 hover:border-amber-300/60 hover:text-white"
+                            >
+                              OpenSea ↗
+                            </a>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : lot.nftAsset?.recipientWallet ? (
+                      <p className="mt-0.5 font-mono text-[11px] text-white/60">
+                        Titular: {lot.nftAsset.recipientWallet.slice(0, 6)}…
+                        {lot.nftAsset.recipientWallet.slice(-4)}
+                      </p>
+                    ) : null}
                     {lot.nftAsset?.txHash && (
-                      <p className="mt-1 text-xs text-white/70">
+                      <p className="mt-2 text-xs text-white/70">
                         Tx:{" "}
                         <a
                           href={`${TRACE_BASESCAN_URL}/tx/${lot.nftAsset.txHash}`}
@@ -1141,12 +1604,6 @@ export default function TraceBatchClient({ batchId }: Props) {
                         >
                           {lot.nftAsset.txHash.slice(0, 10)}…{lot.nftAsset.txHash.slice(-6)}
                         </a>
-                      </p>
-                    )}
-                    {lot.nftAsset?.recipientWallet && (
-                      <p className="mt-0.5 font-mono text-[11px] text-white/60">
-                        Titular: {lot.nftAsset.recipientWallet.slice(0, 6)}…
-                        {lot.nftAsset.recipientWallet.slice(-4)}
                       </p>
                     )}
                     {lot.nftAsset?.metadataUri && (
