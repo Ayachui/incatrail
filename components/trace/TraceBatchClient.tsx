@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
+import { TraceRetentionPanel } from "@/components/trace/TraceRetentionPanel";
 import {
   OCTOBER_2026_BRAND_PACK_PDF,
   OCTOBER_2026_CLIENT_GUIDE_PDF,
@@ -1639,6 +1640,12 @@ export default function TraceBatchClient({ batchId }: Props) {
                 )}
               </li>
             </ol>
+
+            <TraceRetentionPanel
+              batchId={lot.id}
+              lotTitle={productLabel}
+              exclusiveBuyerName={exclusiveBuyer?.displayName}
+            />
           </>
         )}
       </div>

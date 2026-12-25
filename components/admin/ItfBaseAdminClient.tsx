@@ -30,6 +30,30 @@ type AdminInquiry = {
   createdAt: number;
 };
 
+type AdminHarvestAlert = {
+  id: string;
+  lotId: string;
+  name: string;
+  company?: string;
+  email?: string;
+  whatsapp?: string;
+  requestedKg?: number;
+  status: "waiting" | "notified" | "converted";
+  createdAt: number;
+};
+
+type AdminPassportReview = {
+  id: string;
+  lotId: string;
+  authorName: string;
+  role?: string;
+  city?: string;
+  rating: number;
+  comment: string;
+  status: "published" | "hidden";
+  createdAt: number;
+};
+
 const STORAGE_KEY = "itf_ecosystem_admin_token";
 
 function consumeHashToken(): string {
@@ -65,6 +89,8 @@ export function ItfBaseAdminClient() {
   const [notice, setNotice] = useState<string | null>(null);
   const [lots, setLots] = useState<AdminLot[]>([]);
   const [inquiries, setInquiries] = useState<AdminInquiry[]>([]);
+  const [harvestAlerts, setHarvestAlerts] = useState<AdminHarvestAlert[]>([]);
+  const [tastingReviews, setTastingReviews] = useState<AdminPassportReview[]>([]);
   const [drafts, setDrafts] = useState<Record<string, { allocated: string; available: string }>>({});
   const [hasInjectedWallet, setHasInjectedWallet] = useState(true);
 
@@ -87,11 +113,16 @@ export function ItfBaseAdminClient() {
 
   const loadData = useCallback(async (tok: string) => {
     const headers: Record<string, string> = tok ? { Authorization: `Bearer ${tok}` } : {};
-    const [invRes, inqRes] = await Promise.all([
+    const [invRes, inqRes, passRes] = await Promise.all([
       fetch("/api/itf/admin/inventory", { headers, credentials: "include" }),
       fetch("/api/itf/admin/inquiries", { headers, credentials: "include" }),
+      fetch("/api/ecosystem/passport/admin?brand=incatrail", { headers, credentials: "include" }).catch(() => null),
     ]);
-    const [invJson, inqJson] = await Promise.all([invRes.json(), inqRes.json()]);
+    const [invJson, inqJson, passJson] = await Promise.all([
+      invRes.json(),
+      inqRes.json(),
+      passRes ? passRes.json().catch(() => ({})) : Promise.resolve({}),
+    ]);
     if (invJson.ok) {
       const items = (invJson.items || []) as AdminLot[];
       setLots(items);
@@ -105,6 +136,10 @@ export function ItfBaseAdminClient() {
       setDrafts(next);
     }
     if (inqJson.ok) setInquiries((inqJson.inquiries || []) as AdminInquiry[]);
+    if (passJson?.ok) {
+      setHarvestAlerts((passJson.alerts || []) as AdminHarvestAlert[]);
+      setTastingReviews((passJson.reviews || []) as AdminPassportReview[]);
+    }
   }, []);
 
   useEffect(() => {
@@ -430,6 +465,139 @@ export function ItfBaseAdminClient() {
                 ) : null}
               </div>
             ))}
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="font-serif text-2xl">Next-Harvest Alerts &amp; Repeat Demand</h2>
+            {harvestAlerts.length === 0 ? (
+              <p className="text-xs text-neutral-500">No harvest alerts yet.</p>
+            ) : (
+              harvestAlerts.map((al) => (
+                <div
+                  key={al.id}
+                  className="border border-[#3b1c4a] bg-[#0a0612] p-4 flex flex-wrap justify-between gap-4"
+                >
+                  <div>
+                    <p className="font-mono text-xs text-amber-300">
+                      {al.status.toUpperCase()} • {al.lotId}
+                      {al.requestedKg ? ` (${al.requestedKg} kg est.)` : ""}
+                    </p>
+                    <p className="font-semibold">
+                      {al.name}
+                      {al.company ? ` — ${al.company}` : ""}
+                    </p>
+                    <p className="text-xs text-neutral-400 mt-1">
+                      {al.email || ""} {al.whatsapp ? `• WA +${al.whatsapp}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 self-center">
+                    {al.status === "waiting" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const headers: Record<string, string> = {
+                            "Content-Type": "application/json",
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                          };
+                          await fetch("/api/ecosystem/passport/admin", {
+                            method: "PATCH",
+                            headers,
+                            credentials: "include",
+                            body: JSON.stringify({
+                              action: "update_alert_status",
+                              alertId: al.id,
+                              status: "notified",
+                            }),
+                          });
+                          setNotice(`Alert marked notified for ${al.name}`);
+                          await loadData(token);
+                        }}
+                        className="px-3 py-1.5 border border-amber-500/60 text-xs uppercase tracking-wider text-amber-200 hover:bg-amber-950/50"
+                      >
+                        Mark Notified
+                      </button>
+                    )}
+                    {al.status !== "converted" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const headers: Record<string, string> = {
+                            "Content-Type": "application/json",
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                          };
+                          await fetch("/api/ecosystem/passport/admin", {
+                            method: "PATCH",
+                            headers,
+                            credentials: "include",
+                            body: JSON.stringify({
+                              action: "update_alert_status",
+                              alertId: al.id,
+                              status: "converted",
+                            }),
+                          });
+                          setNotice(`Alert marked converted for ${al.name}`);
+                          await loadData(token);
+                        }}
+                        className="px-3 py-1.5 bg-emerald-700 text-xs uppercase tracking-wider hover:bg-emerald-600"
+                      >
+                        Mark Converted
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="font-serif text-2xl">Lot Tasting Notes (Moderation)</h2>
+            {tastingReviews.length === 0 ? (
+              <p className="text-xs text-neutral-500">No tasting notes submitted yet.</p>
+            ) : (
+              tastingReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="border border-[#3b1c4a] bg-[#0a0612] p-4 flex flex-wrap justify-between gap-4"
+                >
+                  <div>
+                    <p className="font-mono text-xs text-[#c39bd3]">
+                      {rev.lotId} • {"★".repeat(rev.rating)} • {rev.status.toUpperCase()}
+                      {rev.role ? ` • ${rev.role}` : ""}
+                    </p>
+                    <p className="font-semibold">
+                      {rev.authorName}
+                      {rev.city ? ` (${rev.city})` : ""}
+                    </p>
+                    <p className="text-xs text-neutral-300 mt-1">{rev.comment}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextStatus = rev.status === "published" ? "hidden" : "published";
+                      const headers: Record<string, string> = {
+                        "Content-Type": "application/json",
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                      };
+                      await fetch("/api/ecosystem/passport/admin", {
+                        method: "PATCH",
+                        headers,
+                        credentials: "include",
+                        body: JSON.stringify({
+                          action: "toggle_review_status",
+                          reviewId: rev.id,
+                          status: nextStatus,
+                        }),
+                      });
+                      setNotice(`Review ${nextStatus} (${rev.authorName})`);
+                      await loadData(token);
+                    }}
+                    className="self-center px-3 py-1.5 border border-[#6b21a8] text-xs uppercase tracking-wider text-[#e9d5ff] hover:bg-[#3b1c4a]"
+                  >
+                    {rev.status === "published" ? "Hide" : "Publish"}
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
