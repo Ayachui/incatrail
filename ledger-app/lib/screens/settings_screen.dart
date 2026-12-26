@@ -1,0 +1,475 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/ledger_models.dart';
+import '../services/export_service.dart';
+import '../state/ledger_controller.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.controller});
+
+  final LedgerController controller;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Future<void> _editRecurring({RecurringExpense? existing}) async {
+    final catCtrl = TextEditingController(text: existing?.categoryName ?? '');
+    final amountCtrl = TextEditingController(
+      text: existing != null ? formatPlainAmount(existing.amountCents, forInput: true) : '',
+    );
+    final commentCtrl = TextEditingController(text: existing?.comment ?? '');
+    var isActive = existing?.isActive ?? true;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Новый постоянный расход' : 'Редактировать'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: catCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Категория',
+                    hintText: 'Например: страховка Лена',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Сумма в месяц (USD)',
+                    prefixText: '\$ ',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: commentCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Комментарий (опц.)',
+                  ),
+                ),
+                if (existing != null) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: AppColors.brand,
+                    value: isActive,
+                    onChanged: (v) => setDialogState(() => isActive = v),
+                    title: const Text('Активен'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            if (existing != null)
+              TextButton(
+                onPressed: () async {
+                  await widget.controller.deleteRecurring(existing.id);
+                  if (ctx.mounted) Navigator.of(ctx).pop(false);
+                },
+                style: TextButton.styleFrom(foregroundColor: AppColors.expense),
+                child: const Text('Удалить'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final cents = parseUsdToCents(amountCtrl.text, allowNegative: false);
+                if (catCtrl.text.trim().isEmpty || cents == null || cents <= 0) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      final cents = parseUsdToCents(amountCtrl.text, allowNegative: false)!;
+      if (existing == null) {
+        await widget.controller.addRecurring(
+          categoryName: catCtrl.text.trim(),
+          amountCents: cents,
+          comment: commentCtrl.text,
+        );
+      } else {
+        await widget.controller.updateRecurring(
+          id: existing.id,
+          categoryName: catCtrl.text.trim(),
+          amountCents: cents,
+          comment: commentCtrl.text,
+          isActive: isActive,
+        );
+      }
+    }
+
+    catCtrl.dispose();
+    amountCtrl.dispose();
+    commentCtrl.dispose();
+  }
+
+  Future<void> _addOrRenameCategory({LedgerCategory? existing}) async {
+    final ctrl = TextEditingController(text: existing?.name ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? 'Новая категория' : 'Переименовать категорию'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'Название категории'),
+        ),
+        actions: [
+          if (existing != null)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: AppColors.expense),
+              onPressed: () async {
+                await widget.controller.deleteCategory(existing.id);
+                if (ctx.mounted) Navigator.of(ctx).pop(false);
+              },
+              child: const Text('Удалить'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true) {
+      try {
+        if (existing == null) {
+          await widget.controller.ensureCategory(ctrl.text.trim());
+        } else {
+          await widget.controller.renameCategory(existing.id, ctrl.text.trim());
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        }
+      }
+    }
+    ctrl.dispose();
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final json = await widget.controller.exportBackupJson();
+      await ExportService.shareJsonBackup(json);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка экспорта: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (res == null || res.files.isEmpty || res.files.single.path == null) return;
+      final file = File(res.files.single.path!);
+      final content = await file.readAsString();
+      if (!mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Восстановить из копии?'),
+          content: const Text(
+            'Текущие периоды, операции, категории и постоянные расходы будут заменены данными из выбранного JSON-файла.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Заменить данные'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        await widget.controller.importBackupJson(content);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Резервная копия успешно восстановлена')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка импорта: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final recurring = widget.controller.recurringExpenses;
+        final categories = widget.controller.categories;
+        final monthlyTotal = recurring
+            .where((r) => r.isActive)
+            .fold<int>(0, (sum, r) => sum + r.amountCents);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Настройки',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+            children: [
+              // Recurring Expenses Section
+              Row(
+                children: [
+                  const Text(
+                    'ПОСТОЯННЫЕ РАСХОДЫ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${formatUsd(monthlyTotal)}/мес.',
+                    style: tabularStyle(
+                      const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.expense,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () => _editRecurring(),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Добавить'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: recurring.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'Нет постоянных расходов',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.textMuted),
+                        ),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: recurring.length,
+                        separatorBuilder: (_, _) => const Divider(indent: 16),
+                        itemBuilder: (_, idx) {
+                          final item = recurring[idx];
+                          return ListTile(
+                            onTap: () => _editRecurring(existing: item),
+                            title: Text(
+                              item.categoryName,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: item.isActive
+                                    ? AppColors.textPrimary
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                            subtitle: item.comment != null && item.comment!.isNotEmpty
+                                ? Text(item.comment!)
+                                : (!item.isActive ? const Text('Неактивен') : null),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  formatUsd(item.amountCents),
+                                  style: tabularStyle(
+                                    TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: item.isActive
+                                          ? AppColors.expense
+                                          : AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Switch(
+                                  value: item.isActive,
+                                  activeThumbColor: AppColors.brand,
+                                  onChanged: (v) => widget.controller.updateRecurring(
+                                    id: item.id,
+                                    categoryName: item.categoryName,
+                                    amountCents: item.amountCents,
+                                    comment: item.comment,
+                                    isActive: v,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 22),
+
+              // Unified Categories Section
+              Row(
+                children: [
+                  Text(
+                    'КАТЕГОРИИ (${categories.length})',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () => _addOrRenameCategory(),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Добавить'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Единый список для расходов и приходов. Новую категорию можно добавить и прямо при создании записи.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: categories.map((cat) {
+                      return ActionChip(
+                        label: Text(cat.name),
+                        backgroundColor: AppColors.surfaceAlt,
+                        side: const BorderSide(color: AppColors.border),
+                        onPressed: () => _addOrRenameCategory(existing: cat),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+
+              // Backup Section
+              const Text(
+                'РЕЗЕРВНАЯ КОПИЯ (JSON)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.cloud_upload_outlined, color: AppColors.brand),
+                      title: const Text(
+                        'Сохранить копию базы',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text('Экспорт всех периодов и категорий в JSON'),
+                      onTap: _exportBackup,
+                    ),
+                    const Divider(indent: 56),
+                    ListTile(
+                      leading: const Icon(Icons.cloud_download_outlined, color: AppColors.brand),
+                      title: const Text(
+                        'Восстановить из файла',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text('Импорт ранее сохранённого JSON'),
+                      onTap: _importBackup,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+
+              // Brand footer
+              Column(
+                children: [
+                  Image.asset(
+                    'assets/images/inca_mark.png',
+                    height: 36,
+                    fit: BoxFit.contain,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Ledger',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Версия 1.0.0 • Офлайн-учёт в USD',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
