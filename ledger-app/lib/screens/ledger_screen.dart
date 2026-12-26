@@ -10,6 +10,7 @@ import '../utils/formatters.dart';
 import '../widgets/photo_viewer_dialog.dart';
 import '../widgets/recurring_apply_sheet.dart';
 import '../widgets/transaction_sheet.dart';
+import '../widgets/update_dialog.dart';
 import 'settings_screen.dart';
 
 class LedgerScreen extends StatelessWidget {
@@ -166,18 +167,22 @@ class LedgerScreen extends StatelessWidget {
     BuildContext context,
     PeriodSummary summary,
   ) async {
-    final diffNote = summary.differenceCents == null
-        ? 'Фактический остаток не указан.'
-        : (summary.differenceCents == 0
-            ? 'Баланс сходится до цента.'
-            : 'Внимание: расхождение составляет ${formatUsd(summary.differenceCents!)}.');
+    final String bodyText;
+    if (summary.hasDiscrepancy) {
+      bodyText =
+          'Расчётный остаток ${formatUsd(summary.calculatedBalanceCents)} с учётом принятого расхождения ${formatUsd(summary.differenceCents!)} даёт фактический остаток ${formatUsd(summary.acceptedClosingCents)}.\n\nИменно ${formatUsd(summary.acceptedClosingCents)} будет зафиксировано и перенесено в следующий период.';
+    } else if (summary.isBalanced) {
+      bodyText =
+          'Остаток ${formatUsd(summary.acceptedClosingCents)} сходится и будет зафиксирован для следующего периода.';
+    } else {
+      bodyText =
+          'Фактический остаток не указан. Будет зафиксирован расчётный остаток ${formatUsd(summary.calculatedBalanceCents)}.';
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Утвердить «${summary.period.name}»?'),
-        content: Text(
-          'Расчётный остаток ${formatUsd(summary.calculatedBalanceCents)} будет зафиксирован и перенесён как начальный остаток в следующий период.\n\n$diffNote',
-        ),
+        content: Text(bodyText),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -232,6 +237,7 @@ class LedgerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final summary = controller.selectedSummary;
+    final update = controller.availableUpdate;
 
     return Scaffold(
       appBar: AppBar(
@@ -262,16 +268,34 @@ class LedgerScreen extends StatelessWidget {
               icon: const Icon(Icons.ios_share_outlined, size: 22),
               onPressed: () => ExportService.shareText([summary]),
             ),
-          IconButton(
-            tooltip: 'Настройки',
-            icon: const Icon(Icons.settings_outlined, size: 22),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SettingsScreen(controller: controller),
+          Stack(
+            children: [
+              IconButton(
+                tooltip: 'Настройки',
+                icon: const Icon(Icons.settings_outlined, size: 22),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsScreen(controller: controller),
+                    ),
+                  );
+                },
+              ),
+              if (update != null)
+                const Positioned(
+                  right: 10,
+                  top: 10,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.expense,
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox(width: 8, height: 8),
+                    ),
+                  ),
                 ),
-              );
-            },
+            ],
           ),
           const SizedBox(width: 4),
         ],
@@ -302,6 +326,54 @@ class LedgerScreen extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
+                if (update != null && !controller.updateBannerDismissed) ...[
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.brandSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.brandBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.system_update_outlined, size: 19, color: AppColors.brand),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Доступна версия ${update.versionName}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.brand,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.brand,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => UpdateDialog.show(
+                            context,
+                            update: update,
+                            updateService: controller.updateService,
+                          ),
+                          child: const Text(
+                            'Обновить',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 17, color: AppColors.brand),
+                          onPressed: controller.dismissUpdateBanner,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
                 // Period Switcher Row
                 _PeriodSwitcher(
                   controller: controller,
@@ -326,7 +398,9 @@ class LedgerScreen extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Период утверждён — остаток ${formatUsd(summary.closingForChainCents)} зафиксирован',
+                            summary.hasDiscrepancy
+                                ? 'Период утверждён — принят остаток ${formatUsd(summary.closingForChainCents)} (расхождение ${formatUsd(summary.differenceCents!)} учтено)'
+                                : 'Период утверждён — остаток ${formatUsd(summary.closingForChainCents)} зафиксирован',
                             style: const TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,

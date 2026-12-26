@@ -14,14 +14,17 @@ class SeedData2026 {
     'Интернет цех',
     'Старлинк',
     'чат гпт',
-    'доверенность',
     'сервиэнтрега',
+    'доверенность',
     'Оплата электросеть',
     'Проба пакетов для какао Алите',
     'какао закупка для образцов',
     'Расходы по отправке в Россию',
+    'Андрей работа Россия',
+    'Работа Женя Россия',
     'Андрей',
     'Андрей в расходы по отправке в Россию',
+    'Приход Дима',
   ];
 
   static const List<({String category, int amountCents})> recurringExpenses = [
@@ -32,7 +35,7 @@ class SeedData2026 {
   ];
 
   static List<PeriodSummary> buildInMemorySummaries() {
-    const ts = '2026-10-31T12:00:00Z';
+    const ts = '2026-12-26T12:00:00Z';
     final catMap = <String, int>{};
     for (var i = 0; i < categories.length; i++) {
       catMap[categories[i]] = i + 1;
@@ -41,9 +44,21 @@ class SeedData2026 {
     final periods = <LedgerPeriod>[
       const LedgerPeriod(
         id: 1,
-        name: 'февраль 26',
+        name: 'январь 26',
         year: 2026,
         sortOrder: 1,
+        openingBalanceCents: 7923,
+        actualBalanceCents: -2275,
+        isApproved: true,
+        lockedClosingCents: -2275,
+        approvedAt: ts,
+        createdAt: ts,
+      ),
+      const LedgerPeriod(
+        id: 2,
+        name: 'февраль 26',
+        year: 2026,
+        sortOrder: 2,
         openingBalanceCents: -2275,
         actualBalanceCents: 8325,
         isApproved: true,
@@ -52,10 +67,10 @@ class SeedData2026 {
         createdAt: ts,
       ),
       const LedgerPeriod(
-        id: 2,
+        id: 3,
         name: 'март 26',
         year: 2026,
-        sortOrder: 2,
+        sortOrder: 3,
         openingBalanceCents: 8325,
         actualBalanceCents: 13825,
         isApproved: true,
@@ -64,12 +79,24 @@ class SeedData2026 {
         createdAt: ts,
       ),
       const LedgerPeriod(
-        id: 3,
+        id: 4,
         name: 'апрель-октябрь 26',
         year: 2026,
-        sortOrder: 3,
+        sortOrder: 4,
         openingBalanceCents: 13825,
         actualBalanceCents: 29250,
+        isApproved: true,
+        lockedClosingCents: 29250,
+        approvedAt: ts,
+        createdAt: ts,
+      ),
+      const LedgerPeriod(
+        id: 5,
+        name: 'ноябрь-декабрь 26',
+        year: 2026,
+        sortOrder: 5,
+        openingBalanceCents: 29250,
+        actualBalanceCents: 214350,
         isApproved: false,
         lockedClosingCents: null,
         approvedAt: null,
@@ -103,47 +130,64 @@ class SeedData2026 {
 
     final txByPeriod = <int, List<LedgerTransaction>>{
       1: [
-        mk(1, TransactionType.expense, 'страховка Лена', 10500, 1),
+        mk(1, TransactionType.expense, 'страховка Лена', 20798, 1),
         mk(1, TransactionType.expense, 'Интернет цех', 5800, 2),
         mk(1, TransactionType.expense, 'Старлинк', 700, 3),
         mk(1, TransactionType.expense, 'чат гпт', 2400, 4),
-        mk(1, TransactionType.income, 'Андрей', 30000, 1),
+        mk(1, TransactionType.expense, 'сервиэнтрега', 500, 5),
+        mk(1, TransactionType.income, 'Андрей', 20000, 1),
       ],
       2: [
         mk(2, TransactionType.expense, 'страховка Лена', 10500, 1),
         mk(2, TransactionType.expense, 'Интернет цех', 5800, 2),
         mk(2, TransactionType.expense, 'Старлинк', 700, 3),
         mk(2, TransactionType.expense, 'чат гпт', 2400, 4),
-        mk(2, TransactionType.expense, 'доверенность', 4600, 5),
-        mk(2, TransactionType.expense, 'сервиэнтрега', 500, 6),
         mk(2, TransactionType.income, 'Андрей', 30000, 1),
       ],
       3: [
-        mk(3, TransactionType.expense, 'страховка Лена', 73500, 1),
-        mk(3, TransactionType.expense, 'Интернет цех', 40600, 2),
-        mk(3, TransactionType.expense, 'Старлинк', 7900, 3),
-        mk(3, TransactionType.expense, 'чат гпт', 16800, 4),
+        mk(3, TransactionType.expense, 'страховка Лена', 10500, 1),
+        mk(3, TransactionType.expense, 'Интернет цех', 5800, 2),
+        mk(3, TransactionType.expense, 'Старлинк', 700, 3),
+        mk(3, TransactionType.expense, 'чат гпт', 2400, 4),
+        mk(3, TransactionType.expense, 'доверенность', 4600, 5),
+        mk(3, TransactionType.expense, 'сервиэнтрега', 500, 6),
+        mk(3, TransactionType.income, 'Андрей', 30000, 1),
+      ],
+      4: [
+        mk(4, TransactionType.expense, 'страховка Лена', 73500, 1),
+        mk(4, TransactionType.expense, 'Интернет цех', 40600, 2),
+        mk(4, TransactionType.expense, 'Старлинк', 7900, 3),
+        mk(4, TransactionType.expense, 'чат гпт', 16800, 4),
         mk(
-          3,
+          4,
           TransactionType.expense,
           'Оплата электросеть',
           7200,
           5,
           comment: 'за отключение публичной сети во время работ в прошлом году (июнь)',
         ),
-        mk(3, TransactionType.expense, 'Проба пакетов для какао Алите', 950, 6),
-        mk(3, TransactionType.expense, 'какао закупка для образцов', 10000, 7),
-        mk(3, TransactionType.expense, 'сервиэнтрега', 800, 8),
+        mk(4, TransactionType.expense, 'Проба пакетов для какао Алите', 950, 6),
+        mk(4, TransactionType.expense, 'какао закупка для образцов', 10000, 7),
+        mk(4, TransactionType.expense, 'сервиэнтрега', 800, 8),
         mk(
-          3,
+          4,
           TransactionType.expense,
           'Расходы по отправке в Россию',
           20000,
           9,
           comment: 'потом отдельный расчёт',
         ),
-        mk(3, TransactionType.income, 'Андрей', 190000, 1),
-        mk(3, TransactionType.income, 'Андрей в расходы по отправке в Россию', 20000, 2),
+        mk(4, TransactionType.income, 'Андрей', 190000, 1),
+        mk(4, TransactionType.income, 'Андрей в расходы по отправке в Россию', 20000, 2),
+      ],
+      5: [
+        mk(5, TransactionType.expense, 'страховка Лена', 21000, 1),
+        mk(5, TransactionType.expense, 'Интернет цех', 11600, 2),
+        mk(5, TransactionType.expense, 'Старлинк', 2400, 3),
+        mk(5, TransactionType.expense, 'чат гпт', 4800, 4),
+        mk(5, TransactionType.expense, 'Андрей работа Россия', 115000, 5),
+        mk(5, TransactionType.expense, 'Работа Женя Россия', 20500, 6),
+        mk(5, TransactionType.income, 'Приход Дима', 360400, 1),
       ],
     };
 
@@ -163,11 +207,12 @@ class DatabaseService {
     final path = p.join(dbPath, 'inca_ledger.db');
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return _db!;
   }
@@ -231,8 +276,44 @@ class DatabaseService {
     await _seed2026(db);
   }
 
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final non2026 = await db.rawQuery(
+        'SELECT COUNT(*) AS c FROM periods WHERE year != 2026',
+      );
+      final withPhotos = await db.rawQuery(
+        "SELECT COUNT(*) AS c FROM transactions WHERE photo_path IS NOT NULL AND photo_path != ''",
+      );
+      final hasNon2026 = ((non2026.first['c'] as int?) ?? 0) > 0;
+      final hasPhotos = ((withPhotos.first['c'] as int?) ?? 0) > 0;
+
+      if (!hasNon2026 && !hasPhotos) {
+        await db.delete('transactions');
+        await db.delete('recurring_expenses');
+        await db.delete('periods');
+        await db.delete('categories');
+        await _seed2026(db);
+      } else {
+        final now = DateTime.now().toIso8601String();
+        for (final cat in SeedData2026.categories) {
+          await db.insert(
+            'categories',
+            {'name': cat, 'usage_count': 0, 'created_at': now},
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+        await db.rawUpdate('''
+          UPDATE periods
+          SET locked_closing_cents = actual_balance_cents
+          WHERE is_approved = 1 AND actual_balance_cents IS NOT NULL
+        ''');
+        await _recalculateAndPersistChainWithDb(db);
+      }
+    }
+  }
+
   Future<void> _seed2026(Database db) async {
-    final now = '2026-10-31T12:00:00Z';
+    final now = '2026-12-26T12:00:00Z';
     final catIds = <String, int>{};
 
     for (final cat in SeedData2026.categories) {
@@ -346,10 +427,16 @@ class DatabaseService {
   /// Recomputes inherited opening balances across all periods and persists changes to SQLite.
   Future<void> recalculateAndPersistChain() async {
     final db = await database;
-    final periods = await getPeriods();
+    await _recalculateAndPersistChainWithDb(db);
+  }
+
+  Future<void> _recalculateAndPersistChainWithDb(Database db) async {
+    final periodRows = await db.query('periods', orderBy: 'sort_order ASC, id ASC');
+    final periods = periodRows.map(LedgerPeriod.fromMap).toList();
     if (periods.isEmpty) return;
 
-    final txs = await getAllTransactions();
+    final txRows = await db.query('transactions', orderBy: 'sort_order ASC, id ASC');
+    final txs = txRows.map(LedgerTransaction.fromMap).toList();
     final txByPeriod = <int, List<LedgerTransaction>>{};
     for (final tx in txs) {
       txByPeriod.putIfAbsent(tx.periodId, () => []).add(tx);
@@ -522,6 +609,7 @@ class DatabaseService {
       where: 'id = ?',
       whereArgs: [periodId],
     );
+    await recalculateAndPersistChain();
   }
 
   Future<void> updateFirstPeriodOpeningBalance(int periodId, int openingCents) async {
@@ -548,7 +636,7 @@ class DatabaseService {
   Future<void> approvePeriod(int periodId) async {
     final summaries = await loadPeriodSummaries();
     final target = summaries.firstWhere((s) => s.period.id == periodId);
-    final closing = target.calculatedBalanceCents;
+    final closing = target.acceptedClosingCents;
     final db = await database;
     await db.update(
       'periods',

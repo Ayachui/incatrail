@@ -8,6 +8,7 @@ import '../services/export_service.dart';
 import '../state/ledger_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -440,6 +441,121 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 22),
+
+              // In-app Update Section
+              const Text(
+                'ОБНОВЛЕНИЕ ПРИЛОЖЕНИЯ',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            widget.controller.availableUpdate != null
+                                ? Icons.system_update_outlined
+                                : Icons.verified_outlined,
+                            color: widget.controller.availableUpdate != null
+                                ? AppColors.brand
+                                : AppColors.income,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Текущая версия: v${widget.controller.currentVersion.versionName} (сборка ${widget.controller.currentVersion.versionCode})',
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  widget.controller.availableUpdate != null
+                                      ? 'Доступно обновление v${widget.controller.availableUpdate!.versionName}'
+                                      : 'Автопроверка при запуске включена',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: widget.controller.availableUpdate != null
+                                        ? AppColors.brand
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (widget.controller.availableUpdate != null)
+                        FilledButton.icon(
+                          onPressed: () => UpdateDialog.show(
+                            context,
+                            update: widget.controller.availableUpdate!,
+                            updateService: widget.controller.updateService,
+                          ),
+                          icon: const Icon(Icons.download_outlined, size: 18),
+                          label: Text(
+                            'Обновить до v${widget.controller.availableUpdate!.versionName}',
+                          ),
+                        )
+                      else
+                        OutlinedButton.icon(
+                          onPressed: widget.controller.checkingUpdate
+                              ? null
+                              : () async {
+                                  try {
+                                    final found = await widget.controller.checkForUpdateManual();
+                                    if (!context.mounted) return;
+                                    if (found != null) {
+                                      await UpdateDialog.show(
+                                        context,
+                                        update: found,
+                                        updateService: widget.controller.updateService,
+                                      );
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Установлена последняя версия'),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Не удалось проверить обновления: $e'),
+                                      ),
+                                    );
+                                  }
+                                },
+                          icon: widget.controller.checkingUpdate
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.refresh, size: 18),
+                          label: Text(
+                            widget.controller.checkingUpdate
+                                ? 'Проверка...'
+                                : 'Проверить обновления',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 28),
 
               // Brand footer
@@ -460,9 +576,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Версия 1.0.0 • Офлайн-учёт в USD',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  Text(
+                    'Версия ${widget.controller.currentVersion.versionName} • Офлайн-учёт в USD',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                 ],
               ),

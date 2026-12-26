@@ -290,12 +290,14 @@ class PeriodSummary {
     required this.transactions,
     required this.openingIsLocked,
     required this.previousPeriodName,
+    this.previousDiscrepancyCents,
   });
 
   final LedgerPeriod period;
   final List<LedgerTransaction> transactions;
   final bool openingIsLocked;
   final String? previousPeriodName;
+  final int? previousDiscrepancyCents;
 
   List<LedgerTransaction> get expenses =>
       transactions.where((t) => t.type == TransactionType.expense).toList();
@@ -312,8 +314,14 @@ class PeriodSummary {
   int get calculatedBalanceCents =>
       period.openingBalanceCents + totalIncomeCents - totalExpenseCents;
 
-  int get closingForChainCents =>
-      period.isApproved ? (period.lockedClosingCents ?? calculatedBalanceCents) : calculatedBalanceCents;
+  /// Effective closing balance including any accepted discrepancy:
+  /// identical to `calculatedBalanceCents + (differenceCents ?? 0)`.
+  int get acceptedClosingCents =>
+      period.actualBalanceCents ?? calculatedBalanceCents;
+
+  int get closingForChainCents => period.isApproved
+      ? (period.lockedClosingCents ?? acceptedClosingCents)
+      : acceptedClosingCents;
 
   int? get differenceCents => period.actualBalanceCents == null
       ? null

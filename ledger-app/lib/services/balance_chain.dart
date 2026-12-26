@@ -1,9 +1,10 @@
 import '../models/ledger_models.dart';
 
-/// Pure balance-chain computation following Excel inheritance rules:
+/// Pure balance-chain computation following Excel continuity rules:
 /// - The very first period uses its stored opening balance (locked once that period is approved).
-/// - Every subsequent period ALWAYS inherits the previous period's calculated closing balance
-///   (never the actual balance).
+/// - Every subsequent period inherits the previous period's closing balance WITH any accepted
+///   discrepancy absorbed (`calculated + difference = actual`, falling back to `calculated` when
+///   actual balance is not entered).
 /// - Once a period is approved, its `lockedClosingCents` is fixed and the next period's opening
 ///   balance is marked as `openingIsLocked = true`.
 List<PeriodSummary> computePeriodChain(
@@ -20,6 +21,7 @@ List<PeriodSummary> computePeriodChain(
   int? prevClosing;
   bool prevApproved = false;
   String? prevName;
+  int? prevDiscrepancy;
 
   for (var i = 0; i < sorted.length; i++) {
     final raw = sorted[i];
@@ -37,12 +39,14 @@ List<PeriodSummary> computePeriodChain(
       transactions: txs,
       openingIsLocked: openingLocked,
       previousPeriodName: prevName,
+      previousDiscrepancyCents: prevDiscrepancy,
     );
     result.add(summary);
 
     prevClosing = summary.closingForChainCents;
     prevApproved = effectivePeriod.isApproved;
     prevName = effectivePeriod.name;
+    prevDiscrepancy = summary.differenceCents;
   }
 
   return result;

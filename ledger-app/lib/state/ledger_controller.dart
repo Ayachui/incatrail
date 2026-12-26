@@ -3,16 +3,20 @@ import 'package:flutter/foundation.dart';
 import '../models/ledger_models.dart';
 import '../services/database_service.dart';
 import '../services/photo_service.dart';
+import '../services/update_service.dart';
 
 class LedgerController extends ChangeNotifier {
   LedgerController({
     DatabaseService? db,
     PhotoService? photoService,
+    UpdateService? updateService,
   })  : _db = db ?? DatabaseService.instance,
-        _photoService = photoService ?? PhotoService();
+        _photoService = photoService ?? PhotoService(),
+        _updateService = updateService ?? UpdateService();
 
   final DatabaseService _db;
   final PhotoService _photoService;
+  final UpdateService _updateService;
 
   bool isLoading = true;
   String? errorMessage;
@@ -21,6 +25,13 @@ class LedgerController extends ChangeNotifier {
   List<LedgerCategory> categories = [];
   List<RecurringExpense> recurringExpenses = [];
   int? selectedPeriodId;
+
+  AppVersionInfo currentVersion = AppVersionInfo.fallback;
+  RemoteUpdateInfo? availableUpdate;
+  bool checkingUpdate = false;
+  bool updateBannerDismissed = false;
+
+  UpdateService get updateService => _updateService;
 
   PeriodSummary? get selectedSummary {
     if (summaries.isEmpty) return null;
@@ -42,7 +53,48 @@ class LedgerController extends ChangeNotifier {
       summaries.where((s) => s.period.year == year).toList();
 
   Future<void> init() async {
+    currentVersion = await _updateService.getCurrentVersion();
     await reload(selectLatestIfUnset: true);
+    checkForUpdateSilently();
+  }
+
+  Future<void> checkForUpdateSilently() async {
+    if (checkingUpdate) return;
+    try {
+      checkingUpdate = true;
+      final found = await _updateService.checkForUpdate(currentVersion: currentVersion);
+      if (found != null) {
+        availableUpdate = found;
+        updateBannerDismissed = false;
+      }
+    } catch (_) {
+      // Never disturb offline startup
+    } finally {
+      checkingUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  /// Manual check returning found update (or null if up to date). Throws on network error.
+  Future<RemoteUpdateInfo?> checkForUpdateManual() async {
+    checkingUpdate = true;
+    notifyListeners();
+    try {
+      final found = await _updateService.checkForUpdate(currentVersion: currentVersion);
+      availableUpdate = found;
+      if (found != null) {
+        updateBannerDismissed = false;
+      }
+      return found;
+    } finally {
+      checkingUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  void dismissUpdateBanner() {
+    updateBannerDismissed = true;
+    notifyListeners();
   }
 
   Future<void> reload({bool selectLatestIfUnset = false}) async {

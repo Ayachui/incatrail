@@ -89,7 +89,7 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                         ),
                         const SizedBox(height: 2),
                         const Text(
-                          'Подставляется расчётный остаток прошлого периода.',
+                          'С учётом принятого расхождения, если указан фактический остаток.',
                           style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                         ),
                       ],
@@ -278,8 +278,9 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
 
     final sumIncome = yearSummaries.fold<int>(0, (a, s) => a + s.totalIncomeCents);
     final sumExpense = yearSummaries.fold<int>(0, (a, s) => a + s.totalExpenseCents);
+    final sumDiscrepancy = yearSummaries.fold<int>(0, (a, s) => a + (s.differenceCents ?? 0));
     final firstOpen = yearSummaries.isNotEmpty ? yearSummaries.first.period.openingBalanceCents : 0;
-    final lastCalc = yearSummaries.isNotEmpty ? yearSummaries.last.calculatedBalanceCents : 0;
+    final lastClosing = yearSummaries.isNotEmpty ? yearSummaries.last.closingForChainCents : 0;
 
     final expByCat = <String, int>{};
     for (final s in yearSummaries) {
@@ -364,8 +365,8 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                       ),
                       Expanded(
                         child: _YearMetric(
-                          label: 'Расч. остаток',
-                          value: formatUsd(lastCalc),
+                          label: 'Итог. остаток',
+                          value: formatUsd(lastClosing),
                           color: AppColors.brand,
                           alignEnd: true,
                         ),
@@ -379,6 +380,19 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                       const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ),
+                  if (sumDiscrepancy != 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Принятые расхождения за год: ${formatUsd(sumDiscrepancy, showPlus: true)}',
+                      style: tabularStyle(
+                        const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.warning,
+                        ),
+                      ),
+                    ),
+                  ],
                   if (topExp.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     InkWell(
@@ -592,7 +606,9 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${formatUsd(s.period.openingBalanceCents)}  →  ${formatUsd(s.calculatedBalanceCents)} (расч.)',
+                                s.hasDiscrepancy
+                                    ? '${formatUsd(s.period.openingBalanceCents)}  →  ${formatUsd(s.acceptedClosingCents)} (принят; расч. ${formatUsd(s.calculatedBalanceCents)})'
+                                    : '${formatUsd(s.period.openingBalanceCents)}  →  ${formatUsd(s.closingForChainCents)}',
                                 style: tabularStyle(
                                   const TextStyle(
                                     fontSize: 14,
@@ -602,7 +618,9 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Row(
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
                                 children: [
                                   Text(
                                     'Приход ${formatUsd(s.totalIncomeCents, showPlus: true)}',
@@ -610,25 +628,33 @@ class _PeriodsScreenState extends State<PeriodsScreen> {
                                       const TextStyle(fontSize: 12.5, color: AppColors.income),
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
                                   Text(
                                     'Расход ${formatUsd(s.totalExpenseCents)}',
                                     style: tabularStyle(
                                       const TextStyle(fontSize: 12.5, color: AppColors.expense),
                                     ),
                                   ),
-                                  const Spacer(),
-                                  Text(
-                                    statusLabel,
-                                    style: tabularStyle(
-                                      TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: statusColor,
-                                      ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: diff == null
+                                      ? AppColors.surfaceAlt
+                                      : (diff == 0 ? AppColors.incomeSoft : AppColors.warningSoft),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  statusLabel,
+                                  style: tabularStyle(
+                                    TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: statusColor,
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
                             ],
                           ),

@@ -9,6 +9,7 @@ import 'package:inca_ledger/services/balance_chain.dart';
 import 'package:inca_ledger/services/database_service.dart';
 import 'package:inca_ledger/services/export_service.dart';
 import 'package:inca_ledger/services/photo_service.dart';
+import 'package:inca_ledger/services/update_service.dart';
 import 'package:inca_ledger/utils/formatters.dart';
 
 void main() {
@@ -35,14 +36,28 @@ void main() {
     });
   });
 
-  group('2026 Seed Data & Balance Chain', () {
-    test('exact Excel figures reconcile across all three 2026 periods', () {
+  group('Full 2026 Seed Data & Discrepancy Continuity', () {
+    test('exact Excel figures reconcile across all 5 periods of 2026', () {
       final chain = SeedData2026.buildInMemorySummaries();
-      expect(chain.length, 3);
+      expect(chain.length, 5);
 
-      final feb = chain[0];
+      // 1. январь 26
+      final jan = chain[0];
+      expect(jan.period.name, 'январь 26');
+      expect(jan.period.openingBalanceCents, 7923);
+      expect(jan.totalExpenseCents, 30198);
+      expect(jan.totalIncomeCents, 20000);
+      expect(jan.calculatedBalanceCents, -2275);
+      expect(jan.period.actualBalanceCents, -2275);
+      expect(jan.differenceCents, 0);
+      expect(jan.isBalanced, isTrue);
+      expect(jan.period.isApproved, isTrue);
+
+      // 2. февраль 26
+      final feb = chain[1];
       expect(feb.period.name, 'февраль 26');
       expect(feb.period.openingBalanceCents, -2275);
+      expect(feb.openingIsLocked, isTrue);
       expect(feb.totalExpenseCents, 19400);
       expect(feb.totalIncomeCents, 30000);
       expect(feb.calculatedBalanceCents, 8325);
@@ -51,7 +66,8 @@ void main() {
       expect(feb.isBalanced, isTrue);
       expect(feb.period.isApproved, isTrue);
 
-      final mar = chain[1];
+      // 3. март 26
+      final mar = chain[2];
       expect(mar.period.name, 'март 26');
       expect(mar.period.openingBalanceCents, 8325);
       expect(mar.openingIsLocked, isTrue);
@@ -63,7 +79,8 @@ void main() {
       expect(mar.isBalanced, isTrue);
       expect(mar.period.isApproved, isTrue);
 
-      final aprOct = chain[2];
+      // 4. апрель-октябрь 26 (discrepancy -$168.25 absorbed into accepted closing $292.50)
+      final aprOct = chain[3];
       expect(aprOct.period.name, 'апрель-октябрь 26');
       expect(aprOct.period.openingBalanceCents, 13825);
       expect(aprOct.openingIsLocked, isTrue);
@@ -72,30 +89,79 @@ void main() {
       expect(aprOct.calculatedBalanceCents, 46075);
       expect(aprOct.period.actualBalanceCents, 29250);
       expect(aprOct.differenceCents, -16825);
+      expect(aprOct.acceptedClosingCents, 29250);
+      expect(aprOct.closingForChainCents, 29250);
       expect(aprOct.hasDiscrepancy, isTrue);
-      expect(aprOct.period.isApproved, isFalse);
+      expect(aprOct.period.isApproved, isTrue);
+
+      // 5. ноябрь-декабрь 26 (inherits $292.50 so Nov-Dec balances cleanly!)
+      final novDec = chain[4];
+      expect(novDec.period.name, 'ноябрь-декабрь 26');
+      expect(novDec.period.openingBalanceCents, 29250);
+      expect(novDec.openingIsLocked, isTrue);
+      expect(novDec.previousDiscrepancyCents, -16825);
+      expect(novDec.totalExpenseCents, 175300);
+      expect(novDec.totalIncomeCents, 360400);
+      expect(novDec.calculatedBalanceCents, 214350);
+      expect(novDec.period.actualBalanceCents, 214350);
+      expect(novDec.differenceCents, 0);
+      expect(novDec.isBalanced, isTrue);
+      expect(novDec.period.isApproved, isFalse);
+
+      // Annual equation reconciles to the exact cent
+      final sumIncome = chain.fold<int>(0, (a, s) => a + s.totalIncomeCents);
+      final sumExpense = chain.fold<int>(0, (a, s) => a + s.totalExpenseCents);
+      final sumDiff = chain.fold<int>(0, (a, s) => a + (s.differenceCents ?? 0));
+      expect(sumIncome, 650400);
+      expect(sumExpense, 427148);
+      expect(sumDiff, -16825);
+      expect(jan.period.openingBalanceCents + sumIncome - sumExpense + sumDiff, 214350);
     });
 
-    test('inherits calculated closing balance and locks after approval', () {
+    test('absorbs both negative and positive discrepancies, and falls back when actual is null', () {
       const ts = '2026-11-01T00:00:00Z';
-      const p1 = LedgerPeriod(
+      const p1Neg = LedgerPeriod(
         id: 1,
         name: 'п1',
         year: 2026,
         sortOrder: 1,
         openingBalanceCents: 10000,
-        actualBalanceCents: 5000, // Deliberately differs from calculated 15000
+        actualBalanceCents: 12000, // calculated 15000, diff -3000
         isApproved: false,
         lockedClosingCents: null,
         approvedAt: null,
         createdAt: ts,
       );
-      const p2 = LedgerPeriod(
+      const p2Pos = LedgerPeriod(
         id: 2,
         name: 'п2',
         year: 2026,
         sortOrder: 2,
-        openingBalanceCents: 999, // Should be overridden by p1 calculated 15000
+        openingBalanceCents: 0,
+        actualBalanceCents: 13500, // opening 12000 + 0 - 0 = 12000, diff +1500
+        isApproved: false,
+        lockedClosingCents: null,
+        approvedAt: null,
+        createdAt: ts,
+      );
+      const p3Null = LedgerPeriod(
+        id: 3,
+        name: 'п3',
+        year: 2026,
+        sortOrder: 3,
+        openingBalanceCents: 0,
+        actualBalanceCents: null, // fallback to calculated
+        isApproved: false,
+        lockedClosingCents: null,
+        approvedAt: null,
+        createdAt: ts,
+      );
+      const p4 = LedgerPeriod(
+        id: 4,
+        name: 'п4',
+        year: 2026,
+        sortOrder: 4,
+        openingBalanceCents: 0,
         actualBalanceCents: null,
         isApproved: false,
         lockedClosingCents: null,
@@ -115,30 +181,91 @@ void main() {
         sortOrder: 1,
         createdAt: ts,
       );
-
-      final unapprovedChain = computePeriodChain([p1, p2], {1: [tx1], 2: []});
-      expect(unapprovedChain[1].period.openingBalanceCents, 15000);
-      expect(unapprovedChain[1].openingIsLocked, isFalse);
-
-      // Approve p1 locking 15000; even if someone passed a mutated tx list in memory,
-      // lockedClosingCents stays pinned for p2.
-      final p1Approved = p1.copyWith(isApproved: true, lockedClosingCents: 15000);
-      const tx1Extra = LedgerTransaction(
+      const tx3 = LedgerTransaction(
         id: 2,
-        periodId: 1,
+        periodId: 3,
         type: TransactionType.expense,
         categoryId: 1,
-        categoryName: 'Тест',
-        amountCents: 2000,
+        categoryName: 'Старлинк',
+        amountCents: 2500,
         comment: null,
         photoPath: null,
         entryDate: null,
-        sortOrder: 2,
+        sortOrder: 1,
         createdAt: ts,
       );
-      final lockedChain = computePeriodChain([p1Approved, p2], {1: [tx1, tx1Extra], 2: []});
-      expect(lockedChain[1].period.openingBalanceCents, 15000);
+
+      final chain = computePeriodChain([p1Neg, p2Pos, p3Null, p4], {
+        1: [tx1],
+        2: [],
+        3: [tx3],
+        4: [],
+      });
+      expect(chain[0].differenceCents, -3000);
+      expect(chain[1].period.openingBalanceCents, 12000);
+      expect(chain[1].differenceCents, 1500);
+      expect(chain[2].period.openingBalanceCents, 13500);
+      expect(chain[2].acceptedClosingCents, 11000);
+      expect(chain[3].period.openingBalanceCents, 11000);
+    });
+
+    test('locks accepted closing balance once period is approved', () {
+      const ts = '2026-11-01T00:00:00Z';
+      const p1Approved = LedgerPeriod(
+        id: 1,
+        name: 'апрель-октябрь 26',
+        year: 2026,
+        sortOrder: 1,
+        openingBalanceCents: 13825,
+        actualBalanceCents: 29250,
+        isApproved: true,
+        lockedClosingCents: 29250,
+        approvedAt: ts,
+        createdAt: ts,
+      );
+      const p2 = LedgerPeriod(
+        id: 2,
+        name: 'ноябрь-декабрь 26',
+        year: 2026,
+        sortOrder: 2,
+        openingBalanceCents: 0,
+        actualBalanceCents: 29250,
+        isApproved: false,
+        lockedClosingCents: null,
+        approvedAt: null,
+        createdAt: ts,
+      );
+      final lockedChain = computePeriodChain([p1Approved, p2], {1: [], 2: []});
+      expect(lockedChain[1].period.openingBalanceCents, 29250);
       expect(lockedChain[1].openingIsLocked, isTrue);
+      expect(lockedChain[1].isBalanced, isTrue);
+    });
+  });
+
+  group('Self-Update Manifest', () {
+    test('parses version.json and detects newer versionCode', () {
+      final remote = RemoteUpdateInfo.fromJson({
+        'versionCode': 3,
+        'versionName': '1.2.0',
+        'apkUrl': 'https://example.com/Ledger-v1.2.0.apk',
+        'changelog': 'Тестовое обновление',
+      });
+      expect(remote.versionCode, 3);
+      expect(remote.versionName, '1.2.0');
+      expect(remote.changelog, 'Тестовое обновление');
+
+      expect(
+        isUpdateAvailable(remote, const AppVersionInfo(versionCode: 2, versionName: '1.1.0')),
+        isTrue,
+      );
+      expect(
+        isUpdateAvailable(remote, const AppVersionInfo(versionCode: 3, versionName: '1.2.0')),
+        isFalse,
+      );
+      expect(
+        isUpdateAvailable(remote, const AppVersionInfo(versionCode: 4, versionName: '1.3.0')),
+        isFalse,
+      );
     });
   });
 
@@ -177,15 +304,17 @@ void main() {
   });
 
   group('Exports', () {
-    test('generateExcelBytes creates expected sheets for 2026 seed data', () {
+    test('generateExcelBytes creates all 5 2026 sheets plus annual summary', () {
       final chain = SeedData2026.buildInMemorySummaries();
       final bytes = generateExcelBytes(chain, annualYear: 2026);
       expect(bytes, isNotEmpty);
 
       final decoded = Excel.decodeBytes(bytes);
+      expect(decoded.tables.keys, contains('январь 26'));
       expect(decoded.tables.keys, contains('февраль 26'));
       expect(decoded.tables.keys, contains('март 26'));
       expect(decoded.tables.keys, contains('апрель-октябрь 26'));
+      expect(decoded.tables.keys, contains('ноябрь-декабрь 26'));
       expect(decoded.tables.keys, contains('Год 2026'));
     });
 
@@ -208,13 +337,12 @@ void main() {
       expect(header, '%PDF-');
     });
 
-    test('generateTextReport produces readable Russian summary', () {
+    test('generateTextReport reconciles annual totals with accepted discrepancies', () {
       final chain = SeedData2026.buildInMemorySummaries();
-      final text = generateTextReport([chain.last]);
-      expect(text, contains('апрель-октябрь 26'));
-      expect(text, contains('\$460,75'));
+      final text = generateTextReport(chain, annualYear: 2026);
       expect(text, contains('-\$168,25'));
-      expect(text, contains('страховка Лена'));
+      expect(text, contains('\$2\u00A0143,50'));
+      expect(text, contains('ноябрь-декабрь 26'));
     });
   });
 }

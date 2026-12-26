@@ -205,9 +205,9 @@ class _ExportScreenState extends State<ExportScreen> {
                             ),
                             Expanded(
                               child: _PreviewCol(
-                                label: 'Расч. остаток',
+                                label: annualYear != null ? 'Итог. остаток' : 'Принятый ост.',
                                 value: formatUsd(
-                                  targets.isNotEmpty ? targets.last.calculatedBalanceCents : 0,
+                                  targets.isNotEmpty ? targets.last.closingForChainCents : 0,
                                 ),
                                 color: AppColors.textPrimary,
                                 alignEnd: true,
@@ -215,6 +215,28 @@ class _ExportScreenState extends State<ExportScreen> {
                             ),
                           ],
                         ),
+                        if (annualYear != null) ...[
+                          Builder(builder: (_) {
+                            final sumDiff = targets.fold<int>(
+                              0,
+                              (a, s) => a + (s.differenceCents ?? 0),
+                            );
+                            if (sumDiff == 0) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                'Принятые расхождения: ${formatUsd(sumDiff, showPlus: true)}',
+                                style: tabularStyle(
+                                  const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.warning,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
                         if (photoCount > 0) ...[
                           const SizedBox(height: 10),
                           Text(

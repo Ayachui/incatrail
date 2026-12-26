@@ -258,9 +258,11 @@ Uint8List generateExcelBytes(
     var row = 1;
     var sumIncome = 0;
     var sumExpense = 0;
+    var sumDiscrepancy = 0;
     for (final s in periods) {
       sumIncome += s.totalIncomeCents;
       sumExpense += s.totalExpenseCents;
+      sumDiscrepancy += s.differenceCents ?? 0;
 
       setCell(sheet, 0, row, TextCellValue(s.period.name));
       setCell(sheet, 1, row, DoubleCellValue(s.period.openingBalanceCents / 100), style: moneyStyle);
@@ -294,12 +296,20 @@ Uint8List generateExcelBytes(
     }
 
     final firstOpening = periods.isNotEmpty ? periods.first.period.openingBalanceCents : 0;
-    final lastClosing = periods.isNotEmpty ? periods.last.calculatedBalanceCents : 0;
+    final lastClosing = periods.isNotEmpty ? periods.last.closingForChainCents : 0;
     setCell(sheet, 0, row, TextCellValue('ИТОГО'), style: boldStyle);
     setCell(sheet, 1, row, DoubleCellValue(firstOpening / 100), style: moneyBoldStyle);
     setCell(sheet, 2, row, DoubleCellValue(sumIncome / 100), style: moneyBoldStyle);
     setCell(sheet, 3, row, DoubleCellValue(sumExpense / 100), style: moneyBoldStyle);
     setCell(sheet, 4, row, DoubleCellValue(lastClosing / 100), style: moneyBoldStyle);
+    setCell(sheet, 5, row, DoubleCellValue(lastClosing / 100), style: moneyBoldStyle);
+    setCell(
+      sheet,
+      6,
+      row,
+      DoubleCellValue(sumDiscrepancy / 100),
+      style: sumDiscrepancy == 0 ? moneyOkStyle : moneyWarnStyle,
+    );
     row += 2;
 
     // Category breakdowns
@@ -446,8 +456,9 @@ Future<Uint8List> generatePdfBytes(
   if (annualYear != null || periods.length > 1) {
     final sumIncome = periods.fold<int>(0, (a, s) => a + s.totalIncomeCents);
     final sumExpense = periods.fold<int>(0, (a, s) => a + s.totalExpenseCents);
+    final sumDiscrepancy = periods.fold<int>(0, (a, s) => a + (s.differenceCents ?? 0));
     final firstOpening = periods.isNotEmpty ? periods.first.period.openingBalanceCents : 0;
-    final lastClosing = periods.isNotEmpty ? periods.last.calculatedBalanceCents : 0;
+    final lastClosing = periods.isNotEmpty ? periods.last.closingForChainCents : 0;
 
     final expByCat = <String, int>{};
     for (final s in periods) {
@@ -476,7 +487,9 @@ Future<Uint8List> generatePdfBytes(
                 _pdfStat('Входной остаток', formatUsd(firstOpening), textColor),
                 _pdfStat('Приход всего', formatUsd(sumIncome, showPlus: true), incomeColor),
                 _pdfStat('Расход всего', formatUsd(sumExpense), expenseColor),
-                _pdfStat('Итоговый расчёт', formatUsd(lastClosing), brandPurple),
+                if (sumDiscrepancy != 0)
+                  _pdfStat('Расхождения', formatUsd(sumDiscrepancy, showPlus: true), warnColor),
+                _pdfStat('Итоговый остаток', formatUsd(lastClosing), brandPurple),
               ],
             ),
           ),
@@ -785,20 +798,24 @@ String generateTextReport(
     final year = annualYear ?? (periods.isNotEmpty ? periods.last.period.year : DateTime.now().year);
     final sumIncome = periods.fold<int>(0, (a, s) => a + s.totalIncomeCents);
     final sumExpense = periods.fold<int>(0, (a, s) => a + s.totalExpenseCents);
+    final sumDiscrepancy = periods.fold<int>(0, (a, s) => a + (s.differenceCents ?? 0));
     final firstOpen = periods.isNotEmpty ? periods.first.period.openingBalanceCents : 0;
-    final lastClose = periods.isNotEmpty ? periods.last.calculatedBalanceCents : 0;
+    final lastClose = periods.isNotEmpty ? periods.last.closingForChainCents : 0;
 
     buf.writeln('📊 Ledger — Отчёт за $year год');
     buf.writeln('Входной остаток: ${formatUsd(firstOpen)}');
     buf.writeln('Приход всего: ${formatUsd(sumIncome, showPlus: true)}');
     buf.writeln('Расход всего: ${formatUsd(sumExpense)}');
-    buf.writeln('Расчётный остаток: ${formatUsd(lastClose)}');
+    if (sumDiscrepancy != 0) {
+      buf.writeln('Принятые расхождения: ${formatUsd(sumDiscrepancy, showPlus: true)}');
+    }
+    buf.writeln('Итоговый остаток: ${formatUsd(lastClose)}');
     buf.writeln('');
     for (final s in periods) {
       final diffStr = s.differenceCents == null
           ? 'факт не указан'
-          : (s.differenceCents == 0 ? 'сходится ✓' : 'разница ${formatUsd(s.differenceCents!)}');
-      buf.writeln('• ${s.period.name}: +${formatUsd(s.totalIncomeCents)} / -${formatUsd(s.totalExpenseCents)} → ${formatUsd(s.calculatedBalanceCents)} ($diffStr)');
+          : (s.differenceCents == 0 ? 'сходится ✓' : 'принята разница ${formatUsd(s.differenceCents!)}');
+      buf.writeln('• ${s.period.name}: +${formatUsd(s.totalIncomeCents)} / -${formatUsd(s.totalExpenseCents)} → ${formatUsd(s.closingForChainCents)} ($diffStr)');
     }
     return buf.toString().trim();
   }
