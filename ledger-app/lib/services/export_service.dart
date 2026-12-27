@@ -9,8 +9,21 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../utils/formatters.dart';
+
+String _incomeCommentWithBean(LedgerTransaction tx, int defaultBeanRateCents) {
+  final parts = <String>[];
+  if (tx.isBeanPurchase) {
+    final rate = tx.beanRateCents ?? defaultBeanRateCents;
+    parts.add('${formatKgRu(tx.beanKg!)} × ${formatUsd(rate)}/кг');
+  }
+  if (tx.comment != null && tx.comment!.trim().isNotEmpty) {
+    parts.add(tx.comment!.trim());
+  }
+  return parts.join(' • ');
+}
 
 /// Builds a native `.xlsx` workbook mirroring the user's Excel layout.
 /// When [annualYear] is provided or multiple periods are passed, also includes
@@ -18,6 +31,7 @@ import '../utils/formatters.dart';
 Uint8List generateExcelBytes(
   List<PeriodSummary> periods, {
   int? annualYear,
+  int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
 }) {
   final excel = Excel.createExcel();
   final defaultSheet = excel.getDefaultSheet() ?? 'Sheet1';
@@ -145,7 +159,13 @@ Uint8List generateExcelBytes(
     for (final tx in summary.incomes) {
       setCell(sheet, 0, r, DoubleCellValue(tx.amountCents / 100), style: moneyIncomeStyle);
       setCell(sheet, 1, r, TextCellValue(tx.categoryName), style: incomeFillStyle);
-      setCell(sheet, 2, r, TextCellValue(tx.comment ?? ''), style: incomeFillStyle);
+      setCell(
+        sheet,
+        2,
+        r,
+        TextCellValue(_incomeCommentWithBean(tx, cacaoBeanCostCents)),
+        style: incomeFillStyle,
+      );
       setCell(sheet, 3, r, TextCellValue(formatDateRu(tx.entryDate)), style: incomeFillStyle);
       r++;
     }
@@ -165,6 +185,43 @@ Uint8List generateExcelBytes(
       );
     } else {
       setCell(sheet, 0, r, TextCellValue('—'), style: boldStyle);
+    }
+    r += 2;
+
+    // Purple cacao bean cost breakdown table
+    final perKgBreakdown = computeCacaoCostBreakdown(cacaoBeanCostCents);
+    final batchKg = summary.totalBeanKg;
+    final batchCents = summary.totalBeanIncomeCents;
+    final batchBreakdown = batchKg > 0 ? computeCacaoCostBreakdown(batchCents) : null;
+
+    setCell(sheet, 0, r, TextCellValue('Себестоимость фиолетовых какао-бобов'), style: headerReconcileStyle);
+    setCell(sheet, 1, r, TextCellValue('Доля'), style: headerReconcileStyle);
+    setCell(sheet, 2, r, TextCellValue('На 1 кг (\$)'), style: headerReconcileStyle);
+    if (batchBreakdown != null) {
+      setCell(sheet, 3, r, TextCellValue('Сумма (${formatKgRu(batchKg)}) (\$)'), style: headerReconcileStyle);
+    }
+    r++;
+    for (var i = 0; i < perKgBreakdown.length; i++) {
+      final item = perKgBreakdown[i];
+      setCell(sheet, 0, r, TextCellValue(item.label), style: item.isMargin ? boldStyle : null);
+      setCell(sheet, 1, r, TextCellValue(formatPercentRu(item.percent)), style: item.isMargin ? boldStyle : null);
+      setCell(sheet, 2, r, DoubleCellValue(item.amountCents / 100), style: item.isMargin ? moneyBoldStyle : moneyStyle);
+      if (batchBreakdown != null) {
+        setCell(
+          sheet,
+          3,
+          r,
+          DoubleCellValue(batchBreakdown[i].amountCents / 100),
+          style: item.isMargin ? moneyBoldStyle : moneyStyle,
+        );
+      }
+      r++;
+    }
+    setCell(sheet, 0, r, TextCellValue('Итого'), style: boldStyle);
+    setCell(sheet, 1, r, TextCellValue('100%'), style: boldStyle);
+    setCell(sheet, 2, r, DoubleCellValue(cacaoBeanCostCents / 100), style: moneyBoldStyle);
+    if (batchBreakdown != null) {
+      setCell(sheet, 3, r, DoubleCellValue(batchCents / 100), style: moneyBoldStyle);
     }
 
     // Right block: Reconciliation table (Cols F-G)
@@ -348,6 +405,44 @@ Uint8List generateExcelBytes(
     }
     setCell(sheet, 0, row, TextCellValue('Итого приходы'), style: boldStyle);
     setCell(sheet, 1, row, DoubleCellValue(sumIncome / 100), style: moneyBoldStyle);
+    row += 2;
+
+    // Annual purple cacao bean cost breakdown table
+    final perKgBreakdown = computeCacaoCostBreakdown(cacaoBeanCostCents);
+    final annualBeanKg = periods.fold<double>(0.0, (a, s) => a + s.totalBeanKg);
+    final annualBeanCents = periods.fold<int>(0, (a, s) => a + s.totalBeanIncomeCents);
+    final annualBeanBreakdown =
+        annualBeanKg > 0 ? computeCacaoCostBreakdown(annualBeanCents) : null;
+
+    setCell(sheet, 0, row, TextCellValue('Себестоимость фиолетовых какао-бобов'), style: headerReconcileStyle);
+    setCell(sheet, 1, row, TextCellValue('Доля'), style: headerReconcileStyle);
+    setCell(sheet, 2, row, TextCellValue('На 1 кг (\$)'), style: headerReconcileStyle);
+    if (annualBeanBreakdown != null) {
+      setCell(sheet, 3, row, TextCellValue('Сумма (${formatKgRu(annualBeanKg)}) (\$)'), style: headerReconcileStyle);
+    }
+    row++;
+    for (var i = 0; i < perKgBreakdown.length; i++) {
+      final item = perKgBreakdown[i];
+      setCell(sheet, 0, row, TextCellValue(item.label), style: item.isMargin ? boldStyle : null);
+      setCell(sheet, 1, row, TextCellValue(formatPercentRu(item.percent)), style: item.isMargin ? boldStyle : null);
+      setCell(sheet, 2, row, DoubleCellValue(item.amountCents / 100), style: item.isMargin ? moneyBoldStyle : moneyStyle);
+      if (annualBeanBreakdown != null) {
+        setCell(
+          sheet,
+          3,
+          row,
+          DoubleCellValue(annualBeanBreakdown[i].amountCents / 100),
+          style: item.isMargin ? moneyBoldStyle : moneyStyle,
+        );
+      }
+      row++;
+    }
+    setCell(sheet, 0, row, TextCellValue('Итого'), style: boldStyle);
+    setCell(sheet, 1, row, TextCellValue('100%'), style: boldStyle);
+    setCell(sheet, 2, row, DoubleCellValue(cacaoBeanCostCents / 100), style: moneyBoldStyle);
+    if (annualBeanBreakdown != null) {
+      setCell(sheet, 3, row, DoubleCellValue(annualBeanCents / 100), style: moneyBoldStyle);
+    }
   }
 
   // Delete the empty default sheet if we created our own named sheets
@@ -370,6 +465,7 @@ Future<Uint8List> generatePdfBytes(
   Uint8List? logoBytes,
   bool includePhotos = true,
   int? annualYear,
+  int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
 }) async {
   final regular = pw.Font.ttf(ByteData.sublistView(fontRegular));
   final bold = pw.Font.ttf(ByteData.sublistView(fontBold));
@@ -394,6 +490,57 @@ Future<Uint8List> generatePdfBytes(
   final titleLabel = annualYear != null
       ? 'Годовой отчёт — $annualYear'
       : (periods.length == 1 ? periods.first.period.name : 'Сводный отчёт');
+
+  pw.Widget buildCacaoCostTable({required double totalKg, required int totalCents}) {
+    final perKg = computeCacaoCostBreakdown(cacaoBeanCostCents);
+    final batch = totalKg > 0 ? computeCacaoCostBreakdown(totalCents) : null;
+    final headers = [
+      'Статья',
+      'Доля',
+      'На 1 кг',
+      if (batch != null) 'За ${formatKgRu(totalKg)}',
+    ];
+    final rows = <List<String>>[
+      for (var i = 0; i < perKg.length; i++)
+        [
+          perKg[i].label,
+          formatPercentRu(perKg[i].percent),
+          formatUsd(perKg[i].amountCents),
+          if (batch != null) formatUsd(batch[i].amountCents),
+        ],
+      [
+        'Итого',
+        '100%',
+        formatUsd(cacaoBeanCostCents),
+        if (batch != null) formatUsd(totalCents),
+      ],
+    ];
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.SizedBox(height: 14),
+        pw.Text(
+          'Себестоимость фиолетовых какао-бобов (${formatUsd(cacaoBeanCostCents)}/кг)',
+          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: brandPurple),
+        ),
+        pw.SizedBox(height: 5),
+        pw.TableHelper.fromTextArray(
+          headers: headers,
+          headerStyle: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: brandPurple),
+          headerDecoration: pw.BoxDecoration(color: brandSoft),
+          cellStyle: pw.TextStyle(fontSize: 8.5, color: textColor),
+          border: pw.TableBorder.all(color: borderColor, width: 0.6),
+          cellAlignments: {
+            0: pw.Alignment.centerLeft,
+            1: pw.Alignment.centerRight,
+            2: pw.Alignment.centerRight,
+            if (batch != null) 3: pw.Alignment.centerRight,
+          },
+          data: rows,
+        ),
+      ],
+    );
+  }
 
   pw.Widget buildHeader(String subtitle) {
     return pw.Container(
@@ -543,6 +690,10 @@ Future<Uint8List> generatePdfBytes(
               1: pw.Alignment.centerRight,
             },
             data: topExp.map((e) => [e.key, formatUsd(e.value)]).toList(),
+          ),
+          buildCacaoCostTable(
+            totalKg: periods.fold<double>(0.0, (a, s) => a + s.totalBeanKg),
+            totalCents: periods.fold<int>(0, (a, s) => a + s.totalBeanIncomeCents),
           ),
         ],
       ),
@@ -717,12 +868,16 @@ Future<Uint8List> generatePdfBytes(
               data: summary.incomes
                   .map((tx) => [
                         tx.categoryName,
-                        tx.comment ?? '',
+                        _incomeCommentWithBean(tx, cacaoBeanCostCents),
                         formatDateRu(tx.entryDate),
                         formatUsd(tx.amountCents, showPlus: true),
                       ])
                   .toList(),
             ),
+          buildCacaoCostTable(
+            totalKg: summary.totalBeanKg,
+            totalCents: summary.totalBeanIncomeCents,
+          ),
           if (photosToAttach.isNotEmpty) ...[
             pw.SizedBox(height: 18),
             pw.Text(
@@ -788,10 +943,31 @@ pw.Widget _pdfStat(String label, String value, PdfColor color) {
   );
 }
 
+void _appendCacaoCostText(
+  StringBuffer buf, {
+  required int cacaoBeanCostCents,
+  required double totalKg,
+  required int totalCents,
+}) {
+  final perKg = computeCacaoCostBreakdown(cacaoBeanCostCents);
+  final batch = totalKg > 0 ? computeCacaoCostBreakdown(totalCents) : null;
+  buf.writeln('');
+  buf.writeln('Себестоимость фиолетовых какао-бобов (${formatUsd(cacaoBeanCostCents)}/кг):');
+  for (var i = 0; i < perKg.length; i++) {
+    final item = perKg[i];
+    final batchStr = batch != null ? ' | партия: ${formatUsd(batch[i].amountCents)}' : '';
+    buf.writeln('• ${item.label} — ${formatPercentRu(item.percent)} (${formatUsd(item.amountCents)}/кг$batchStr)');
+  }
+  if (batch != null) {
+    buf.writeln('Итого сухих бобов: ${formatKgRu(totalKg)} — ${formatUsd(totalCents)}');
+  }
+}
+
 /// Generates a compact, readable Russian text summary for WhatsApp / Telegram.
 String generateTextReport(
   List<PeriodSummary> periods, {
   int? annualYear,
+  int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
 }) {
   final buf = StringBuffer();
   if (annualYear != null || periods.length > 1) {
@@ -817,6 +993,12 @@ String generateTextReport(
           : (s.differenceCents == 0 ? 'сходится ✓' : 'принята разница ${formatUsd(s.differenceCents!)}');
       buf.writeln('• ${s.period.name}: +${formatUsd(s.totalIncomeCents)} / -${formatUsd(s.totalExpenseCents)} → ${formatUsd(s.closingForChainCents)} ($diffStr)');
     }
+    _appendCacaoCostText(
+      buf,
+      cacaoBeanCostCents: cacaoBeanCostCents,
+      totalKg: periods.fold<double>(0.0, (a, s) => a + s.totalBeanKg),
+      totalCents: periods.fold<int>(0, (a, s) => a + s.totalBeanIncomeCents),
+    );
     return buf.toString().trim();
   }
 
@@ -850,10 +1032,18 @@ String generateTextReport(
     buf.writeln('');
     buf.writeln('Приходы (${formatUsd(s.totalIncomeCents, showPlus: true)}):');
     for (final tx in s.incomes) {
-      final extra = (tx.comment != null && tx.comment!.isNotEmpty) ? ' — ${tx.comment}' : '';
+      final commentText = _incomeCommentWithBean(tx, cacaoBeanCostCents);
+      final extra = commentText.isNotEmpty ? ' — $commentText' : '';
       buf.writeln('• ${tx.categoryName}: ${formatUsd(tx.amountCents, showPlus: true)}$extra');
     }
   }
+
+  _appendCacaoCostText(
+    buf,
+    cacaoBeanCostCents: cacaoBeanCostCents,
+    totalKg: s.totalBeanKg,
+    totalCents: s.totalBeanIncomeCents,
+  );
 
   return buf.toString().trim();
 }
@@ -866,8 +1056,16 @@ class ExportService {
     return file;
   }
 
-  static Future<void> shareExcel(List<PeriodSummary> periods, {int? annualYear}) async {
-    final bytes = generateExcelBytes(periods, annualYear: annualYear);
+  static Future<void> shareExcel(
+    List<PeriodSummary> periods, {
+    int? annualYear,
+    int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
+  }) async {
+    final bytes = generateExcelBytes(
+      periods,
+      annualYear: annualYear,
+      cacaoBeanCostCents: cacaoBeanCostCents,
+    );
     final label = annualYear != null
         ? 'God_$annualYear'
         : sanitizeFileName(periods.length == 1 ? periods.first.period.name : 'Report');
@@ -889,6 +1087,7 @@ class ExportService {
     List<PeriodSummary> periods, {
     bool includePhotos = true,
     int? annualYear,
+    int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
   }) async {
     final regularData = await rootBundle.load('assets/fonts/DejaVuSans.ttf');
     final boldData = await rootBundle.load('assets/fonts/DejaVuSans-Bold.ttf');
@@ -907,6 +1106,7 @@ class ExportService {
       logoBytes: logoBytes,
       includePhotos: includePhotos,
       annualYear: annualYear,
+      cacaoBeanCostCents: cacaoBeanCostCents,
     );
 
     final label = annualYear != null
@@ -923,8 +1123,16 @@ class ExportService {
     );
   }
 
-  static Future<void> shareText(List<PeriodSummary> periods, {int? annualYear}) async {
-    final text = generateTextReport(periods, annualYear: annualYear);
+  static Future<void> shareText(
+    List<PeriodSummary> periods, {
+    int? annualYear,
+    int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
+  }) async {
+    final text = generateTextReport(
+      periods,
+      annualYear: annualYear,
+      cacaoBeanCostCents: cacaoBeanCostCents,
+    );
     await Share.share(text);
   }
 

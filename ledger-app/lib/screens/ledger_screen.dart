@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../services/export_service.dart';
 import '../state/ledger_controller.dart';
@@ -266,7 +267,10 @@ class LedgerScreen extends StatelessWidget {
             IconButton(
               tooltip: 'Поделиться сводкой',
               icon: const Icon(Icons.ios_share_outlined, size: 22),
-              onPressed: () => ExportService.shareText([summary]),
+              onPressed: () => ExportService.shareText(
+                [summary],
+                cacaoBeanCostCents: controller.cacaoBeanCostCents,
+              ),
             ),
           Stack(
             children: [
@@ -511,47 +515,84 @@ class LedgerScreen extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 // Incomes Section
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    const Text(
-                      'ПРИХОДЫ',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatUsd(summary.totalIncomeCents, showPlus: true),
-                      style: tabularStyle(
-                        const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.income,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'ПРИХОДЫ',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Text(
+                          formatUsd(summary.totalIncomeCents, showPlus: true),
+                          style: tabularStyle(
+                            const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.income,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
                     if (!summary.period.isApproved)
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.income,
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: () => TransactionSheet.show(
-                          context,
-                          controller: controller,
-                          periodId: summary.period.id,
-                          initialType: TransactionType.income,
-                        ),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text(
-                          'Приход',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.brand,
+                              backgroundColor: AppColors.brandSoft,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              visualDensity: VisualDensity.compact,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            ),
+                            onPressed: () => TransactionSheet.show(
+                              context,
+                              controller: controller,
+                              periodId: summary.period.id,
+                              initialType: TransactionType.income,
+                              initialBeanMode: true,
+                            ),
+                            icon: const Icon(Icons.spa_outlined, size: 15),
+                            label: const Text(
+                              '+ Какао-бобы',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.income,
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () => TransactionSheet.show(
+                              context,
+                              controller: controller,
+                              periodId: summary.period.id,
+                              initialType: TransactionType.income,
+                            ),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text(
+                              'Приход',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),
@@ -561,6 +602,7 @@ class LedgerScreen extends StatelessWidget {
                   isExpense: false,
                   emptyText: 'Приходов пока нет',
                   readOnly: summary.period.isApproved,
+                  cacaoBeanCostCents: controller.cacaoBeanCostCents,
                   onTapItem: (tx) {
                     if (summary.period.isApproved) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -951,6 +993,7 @@ class _TransactionsCard extends StatelessWidget {
     required this.emptyText,
     required this.readOnly,
     required this.onTapItem,
+    this.cacaoBeanCostCents = kDefaultCacaoCostPerKgCents,
   });
 
   final List<LedgerTransaction> items;
@@ -958,6 +1001,7 @@ class _TransactionsCard extends StatelessWidget {
   final String emptyText;
   final bool readOnly;
   final ValueChanged<LedgerTransaction> onTapItem;
+  final int cacaoBeanCostCents;
 
   @override
   Widget build(BuildContext context) {
@@ -988,6 +1032,9 @@ class _TransactionsCard extends StatelessWidget {
           final hasComment = tx.comment != null && tx.comment!.trim().isNotEmpty;
           final hasDate = tx.entryDate != null && tx.entryDate!.trim().isNotEmpty;
           final hasPhoto = tx.photoPath != null && tx.photoPath!.trim().isNotEmpty;
+          final beanLabel = tx.isBeanPurchase
+              ? '${formatKgRu(tx.beanKg!)} × ${formatUsd(tx.beanRateCents ?? cacaoBeanCostCents)}/кг'
+              : null;
 
           return InkWell(
             onTap: () => onTapItem(tx),
@@ -1029,10 +1076,11 @@ class _TransactionsCard extends StatelessWidget {
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        if (hasComment || hasDate) ...[
+                        if (beanLabel != null || hasComment || hasDate) ...[
                           const SizedBox(height: 3),
                           Text(
                             [
+                              ?beanLabel,
                               if (hasDate) formatDateRu(tx.entryDate),
                               if (hasComment) tx.comment!.trim(),
                             ].join(' • '),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../services/photo_service.dart';
 import '../state/ledger_controller.dart';
@@ -17,12 +18,14 @@ class TransactionSheet extends StatefulWidget {
     required this.periodId,
     this.existing,
     this.initialType = TransactionType.expense,
+    this.initialBeanMode = false,
   });
 
   final LedgerController controller;
   final int periodId;
   final LedgerTransaction? existing;
   final TransactionType initialType;
+  final bool initialBeanMode;
 
   static Future<void> show(
     BuildContext context, {
@@ -30,6 +33,7 @@ class TransactionSheet extends StatefulWidget {
     required int periodId,
     LedgerTransaction? existing,
     TransactionType initialType = TransactionType.expense,
+    bool initialBeanMode = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -44,6 +48,7 @@ class TransactionSheet extends StatefulWidget {
         periodId: periodId,
         existing: existing,
         initialType: initialType,
+        initialBeanMode: initialBeanMode,
       ),
     );
   }
@@ -55,7 +60,10 @@ class TransactionSheet extends StatefulWidget {
 class _TransactionSheetState extends State<TransactionSheet> {
   final _photoService = PhotoService();
   late TransactionType _type;
+  late bool _beanMode;
+  late int _beanRateCents;
   late TextEditingController _amountCtrl;
+  late TextEditingController _kgCtrl;
   late TextEditingController _categorySearchCtrl;
   late TextEditingController _commentCtrl;
   String? _selectedCategory;
@@ -71,11 +79,17 @@ class _TransactionSheetState extends State<TransactionSheet> {
   void initState() {
     super.initState();
     final ex = widget.existing;
-    _type = ex?.type ?? widget.initialType;
+    _beanMode = ex?.isBeanPurchase ?? widget.initialBeanMode;
+    _type = _beanMode ? TransactionType.income : (ex?.type ?? widget.initialType);
+    _beanRateCents = ex?.beanRateCents ?? widget.controller.cacaoBeanCostCents;
     _amountCtrl = TextEditingController(
       text: ex != null ? formatPlainAmount(ex.amountCents, forInput: true) : '',
     );
-    _selectedCategory = ex?.categoryName;
+    _kgCtrl = TextEditingController(
+      text: ex?.beanKg != null ? formatKgRu(ex!.beanKg!, withUnit: false) : '',
+    );
+    _selectedCategory = ex?.categoryName ??
+        (_beanMode ? kDefaultBeanPurchaseCategory : null);
     _categorySearchCtrl = TextEditingController();
     _commentCtrl = TextEditingController(text: ex?.comment ?? '');
     _entryDate = ex?.entryDate;
@@ -88,6 +102,7 @@ class _TransactionSheetState extends State<TransactionSheet> {
   @override
   void dispose() {
     _amountCtrl.dispose();
+    _kgCtrl.dispose();
     _categorySearchCtrl.dispose();
     _commentCtrl.dispose();
     super.dispose();
@@ -208,12 +223,82 @@ class _TransactionSheetState extends State<TransactionSheet> {
     }
   }
 
-  Future<void> _save() async {
-    final cents = parseUsdToCents(_amountCtrl.text, allowNegative: false);
-    if (cents == null || cents <= 0) {
-      setState(() => _error = 'Введите сумму больше \$0,00');
-      return;
+  Future<void> _editBatchRate() async {
+    final ctrl = TextEditingController(
+      text: formatPlainAmount(_beanRateCents, forInput: true),
+    );
+    final updated = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ставка для этой партии'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Цена за 1 кг сухих бобов (USD). Базовая ставка меняется в Настройках.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: tabularStyle(
+                const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              decoration: const InputDecoration(prefixText: '\$ '),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final cents = parseUsdToCents(ctrl.text, allowNegative: false);
+              if (cents != null && cents > 0) Navigator.of(ctx).pop(cents);
+            },
+            child: const Text('Применить'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (updated != null && mounted) {
+      setState(() => _beanRateCents = updated);
     }
+  }
+
+  Future<void> _save() async {
+    int cents;
+    double? beanKg;
+    int? beanRate;
+
+    if (_beanMode && _type == TransactionType.income) {
+      final kg = parseKg(_kgCtrl.text);
+      if (kg == null || kg <= 0) {
+        setState(() => _error = 'Введите количество килограммов больше 0');
+        return;
+      }
+      cents = computeBeanIncomeCents(kg, _beanRateCents);
+      if (cents <= 0) {
+        setState(() => _error = 'Рассчитанная сумма должна быть больше \$0,00');
+        return;
+      }
+      beanKg = kg;
+      beanRate = _beanRateCents;
+    } else {
+      final parsed = parseUsdToCents(_amountCtrl.text, allowNegative: false);
+      if (parsed == null || parsed <= 0) {
+        setState(() => _error = 'Введите сумму больше \$0,00');
+        return;
+      }
+      cents = parsed;
+    }
+
     var categoryName = _selectedCategory;
     if ((categoryName == null || categoryName.trim().isEmpty) &&
         _categorySearchCtrl.text.trim().isNotEmpty) {
@@ -239,6 +324,8 @@ class _TransactionSheetState extends State<TransactionSheet> {
           comment: _commentCtrl.text,
           photoPath: _photoPath,
           entryDate: _entryDate,
+          beanKg: beanKg,
+          beanRateCents: beanRate,
         );
       } else {
         await widget.controller.updateTransaction(
@@ -249,6 +336,8 @@ class _TransactionSheetState extends State<TransactionSheet> {
           comment: _commentCtrl.text,
           photoPath: _photoPath,
           entryDate: _entryDate,
+          beanKg: beanKg,
+          beanRateCents: beanRate,
         );
       }
       _photoIsTempNew = false;
@@ -384,7 +473,10 @@ class _TransactionSheetState extends State<TransactionSheet> {
                               selected: isExpense,
                               activeColor: AppColors.expense,
                               activeBg: AppColors.expenseSoft,
-                              onTap: () => setState(() => _type = TransactionType.expense),
+                              onTap: () => setState(() {
+                                _type = TransactionType.expense;
+                                _beanMode = false;
+                              }),
                             ),
                           ),
                           Expanded(
@@ -399,40 +491,238 @@ class _TransactionSheetState extends State<TransactionSheet> {
                         ],
                       ),
                     ),
+                    if (!isExpense) ...[
+                      const SizedBox(height: 12),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          setState(() {
+                            _beanMode = !_beanMode;
+                            if (_beanMode && (_selectedCategory == null || _selectedCategory!.isEmpty)) {
+                              _selectedCategory = kDefaultBeanPurchaseCategory;
+                            }
+                            _error = null;
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: _beanMode ? AppColors.brandSoft : AppColors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _beanMode ? AppColors.brand : AppColors.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.spa_outlined,
+                                size: 18,
+                                color: _beanMode ? AppColors.brand : AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Покупка сухих какао-бобов (по кг)',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: _beanMode ? AppColors.brand : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Switch(
+                                value: _beanMode,
+                                activeThumbColor: AppColors.brand,
+                                onChanged: (v) {
+                                  setState(() {
+                                    _beanMode = v;
+                                    if (_beanMode &&
+                                        (_selectedCategory == null || _selectedCategory!.isEmpty)) {
+                                      _selectedCategory = kDefaultBeanPurchaseCategory;
+                                    }
+                                    _error = null;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
-                    // Amount input
-                    const Text(
-                      'Сумма (USD)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                    if (_beanMode && !isExpense) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Произведено (кг)',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: AppColors.brandSoft,
+                            side: const BorderSide(color: AppColors.brandBorder),
+                            avatar: const Icon(Icons.edit_outlined, size: 14, color: AppColors.brand),
+                            label: Text(
+                              'Ставка: ${formatUsd(_beanRateCents)} / кг',
+                              style: tabularStyle(
+                                const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.brand,
+                                ),
+                              ),
+                            ),
+                            onPressed: _editBatchRate,
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _amountCtrl,
-                      autofocus: widget.existing == null,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: tabularStyle(
-                        TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color: accent,
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _kgCtrl,
+                        autofocus: widget.existing == null,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
+                        style: tabularStyle(
+                          const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.income,
+                          ),
+                        ),
+                        decoration: InputDecoration(
+                          suffixText: 'кг',
+                          suffixStyle: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.income.withValues(alpha: 0.75),
+                          ),
+                          hintText: '0',
+                          fillColor: AppColors.incomeSoft.withValues(alpha: 0.6),
                         ),
                       ),
-                      decoration: InputDecoration(
-                        prefixText: '\$ ',
-                        prefixStyle: TextStyle(
-                          fontSize: 26,
+                      Builder(builder: (_) {
+                        final kg = parseKg(_kgCtrl.text);
+                        final totalCents = kg != null ? computeBeanIncomeCents(kg, _beanRateCents) : 0;
+                        final breakdown = computeCacaoCostBreakdown(totalCents);
+                        return Container(
+                          margin: const EdgeInsets.only(top: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.incomeSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.income.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Сумма на приход:',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.income,
+                                    ),
+                                  ),
+                                  Text(
+                                    formatUsd(totalCents, showPlus: true),
+                                    style: tabularStyle(
+                                      const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.income,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (totalCents > 0) ...[
+                                const SizedBox(height: 8),
+                                Divider(color: AppColors.income.withValues(alpha: 0.2)),
+                                const SizedBox(height: 6),
+                                ...breakdown.map((item) => Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 2),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${item.label} (${formatPercentRu(item.percent)})',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: item.isMargin
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            formatUsd(item.amountCents),
+                                            style: tabularStyle(
+                                              TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: item.isMargin
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )),
+                              ],
+                            ],
+                          ),
+                        );
+                      }),
+                    ] else ...[
+                      // Manual amount input
+                      const Text(
+                        'Сумма (USD)',
+                        style: TextStyle(
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: accent.withValues(alpha: 0.7),
+                          color: AppColors.textSecondary,
                         ),
-                        hintText: '0,00',
-                        fillColor: accentSoft.withValues(alpha: 0.6),
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _amountCtrl,
+                        autofocus: widget.existing == null,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: tabularStyle(
+                          TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                        decoration: InputDecoration(
+                          prefixText: '\$ ',
+                          prefixStyle: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w600,
+                            color: accent.withValues(alpha: 0.7),
+                          ),
+                          hintText: '0,00',
+                          fillColor: accentSoft.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 18),
 
                     // Unified Category picker

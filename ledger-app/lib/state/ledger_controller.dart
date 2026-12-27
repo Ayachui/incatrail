@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../services/database_service.dart';
 import '../services/photo_service.dart';
@@ -25,6 +26,7 @@ class LedgerController extends ChangeNotifier {
   List<LedgerCategory> categories = [];
   List<RecurringExpense> recurringExpenses = [];
   int? selectedPeriodId;
+  int cacaoBeanCostCents = kDefaultCacaoCostPerKgCents;
 
   AppVersionInfo currentVersion = AppVersionInfo.fallback;
   RemoteUpdateInfo? availableUpdate;
@@ -103,10 +105,12 @@ class LedgerController extends ChangeNotifier {
       final loadedSummaries = await _db.loadPeriodSummaries();
       final loadedCategories = await _db.getCategories();
       final loadedRecurring = await _db.getRecurringExpenses();
+      final loadedBeanCost = await _db.getCacaoBeanCostCents();
 
       summaries = loadedSummaries;
       categories = loadedCategories;
       recurringExpenses = loadedRecurring;
+      cacaoBeanCostCents = loadedBeanCost;
 
       if (summaries.isEmpty) {
         selectedPeriodId = null;
@@ -121,6 +125,12 @@ class LedgerController extends ChangeNotifier {
       isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> setCacaoBeanCostCents(int cents) async {
+    await _db.setCacaoBeanCostCents(cents);
+    cacaoBeanCostCents = cents;
+    notifyListeners();
   }
 
   void selectPeriod(int periodId) {
@@ -154,6 +164,8 @@ class LedgerController extends ChangeNotifier {
     String? comment,
     String? photoPath,
     String? entryDate,
+    double? beanKg,
+    int? beanRateCents,
   }) async {
     await _db.createTransaction(
       periodId: periodId,
@@ -163,6 +175,8 @@ class LedgerController extends ChangeNotifier {
       comment: comment,
       photoPath: photoPath,
       entryDate: entryDate,
+      beanKg: beanKg,
+      beanRateCents: beanRateCents,
     );
     await reload();
   }
@@ -175,6 +189,8 @@ class LedgerController extends ChangeNotifier {
     String? comment,
     String? photoPath,
     String? entryDate,
+    double? beanKg,
+    int? beanRateCents,
   }) async {
     if (original.photoPath != null && original.photoPath != photoPath) {
       await _photoService.deletePhotoFile(original.photoPath);
@@ -187,6 +203,8 @@ class LedgerController extends ChangeNotifier {
       comment: comment,
       photoPath: photoPath,
       entryDate: entryDate,
+      beanKg: beanKg,
+      beanRateCents: beanRateCents,
     );
     await reload();
   }

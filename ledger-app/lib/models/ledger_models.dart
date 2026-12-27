@@ -149,6 +149,8 @@ class LedgerTransaction {
     required this.entryDate,
     required this.sortOrder,
     required this.createdAt,
+    this.beanKg,
+    this.beanRateCents,
   });
 
   final int id;
@@ -162,6 +164,10 @@ class LedgerTransaction {
   final String? entryDate;
   final int sortOrder;
   final String createdAt;
+  final double? beanKg;
+  final int? beanRateCents;
+
+  bool get isBeanPurchase => beanKg != null && beanKg! > 0;
 
   LedgerTransaction copyWith({
     int? id,
@@ -178,6 +184,9 @@ class LedgerTransaction {
     bool clearEntryDate = false,
     int? sortOrder,
     String? createdAt,
+    double? beanKg,
+    int? beanRateCents,
+    bool clearBeanInfo = false,
   }) {
     return LedgerTransaction(
       id: id ?? this.id,
@@ -191,6 +200,8 @@ class LedgerTransaction {
       entryDate: clearEntryDate ? null : (entryDate ?? this.entryDate),
       sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt ?? this.createdAt,
+      beanKg: clearBeanInfo ? null : (beanKg ?? this.beanKg),
+      beanRateCents: clearBeanInfo ? null : (beanRateCents ?? this.beanRateCents),
     );
   }
 
@@ -206,6 +217,8 @@ class LedgerTransaction {
         'entry_date': entryDate,
         'sort_order': sortOrder,
         'created_at': createdAt,
+        'bean_kg': beanKg,
+        'bean_rate_cents': beanRateCents,
       };
 
   factory LedgerTransaction.fromMap(Map<String, Object?> map) => LedgerTransaction(
@@ -220,6 +233,8 @@ class LedgerTransaction {
         entryDate: map['entry_date'] as String?,
         sortOrder: (map['sort_order'] as int?) ?? 0,
         createdAt: map['created_at'] as String,
+        beanKg: (map['bean_kg'] as num?)?.toDouble(),
+        beanRateCents: map['bean_rate_cents'] as int?,
       );
 }
 
@@ -304,6 +319,15 @@ class PeriodSummary {
 
   List<LedgerTransaction> get incomes =>
       transactions.where((t) => t.type == TransactionType.income).toList();
+
+  List<LedgerTransaction> get beanPurchases =>
+      incomes.where((t) => t.isBeanPurchase).toList();
+
+  double get totalBeanKg =>
+      beanPurchases.fold<double>(0.0, (sum, t) => sum + t.beanKg!);
+
+  int get totalBeanIncomeCents =>
+      beanPurchases.fold<int>(0, (sum, t) => sum + t.amountCents);
 
   int get totalExpenseCents =>
       expenses.fold<int>(0, (sum, t) => sum + t.amountCents);

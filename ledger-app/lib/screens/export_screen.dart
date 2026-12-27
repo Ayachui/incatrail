@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../services/export_service.dart';
 import '../state/ledger_controller.dart';
@@ -237,6 +238,30 @@ class _ExportScreenState extends State<ExportScreen> {
                             );
                           }),
                         ],
+                        Builder(builder: (_) {
+                          final totalKg = targets.fold<double>(
+                            0.0,
+                            (a, s) => a + s.totalBeanKg,
+                          );
+                          final totalBeanCents = targets.fold<int>(
+                            0,
+                            (a, s) => a + s.totalBeanIncomeCents,
+                          );
+                          if (totalKg <= 0) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Сухие какао-бобы: ${formatKgRu(totalKg)} (${formatUsd(totalBeanCents)})',
+                              style: tabularStyle(
+                                const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.brand,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
                         if (photoCount > 0) ...[
                           const SizedBox(height: 10),
                           Text(
@@ -273,13 +298,17 @@ class _ExportScreenState extends State<ExportScreen> {
                   iconBg: const Color(0xFFE9F5EE),
                   title: 'Таблица Excel (.xlsx)',
                   subtitle: annualYear != null
-                      ? 'Листы по всем периодам + сводный лист «Год $annualYear» с категориями'
-                      : 'Знакомая структура ведомости с расходами, приходами и сверкой баланса',
+                      ? 'Листы по всем периодам + сводный лист «Год $annualYear» с категориями и себестоимостью'
+                      : 'Знакомая структура ведомости со сверкой баланса и себестоимостью бобов',
                   buttonLabel: 'Отправить Excel',
                   onPressed: _busy || targets.isEmpty
                       ? null
                       : () => _runAction(
-                            () => ExportService.shareExcel(targets, annualYear: annualYear),
+                            () => ExportService.shareExcel(
+                              targets,
+                              annualYear: annualYear,
+                              cacaoBeanCostCents: widget.controller.cacaoBeanCostCents,
+                            ),
                           ),
                 ),
                 const SizedBox(height: 12),
@@ -313,7 +342,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Оформленный отчёт с логотипом Inca и кириллицей для просмотра с телефона',
+                                    'Оформленный отчёт с логотипом Inca, кириллицей и структурой себестоимости',
                                     style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                                   ),
                                 ],
@@ -341,6 +370,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                       targets,
                                       includePhotos: _includePhotosInPdf,
                                       annualYear: annualYear,
+                                      cacaoBeanCostCents: widget.controller.cacaoBeanCostCents,
                                     ),
                                   ),
                           icon: const Icon(Icons.ios_share_outlined, size: 18),
@@ -400,6 +430,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                         final text = generateTextReport(
                                           targets,
                                           annualYear: annualYear,
+                                          cacaoBeanCostCents: widget.controller.cacaoBeanCostCents,
                                         );
                                         await Clipboard.setData(ClipboardData(text: text));
                                         if (context.mounted) {
@@ -421,6 +452,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                           () => ExportService.shareText(
                                             targets,
                                             annualYear: annualYear,
+                                            cacaoBeanCostCents: widget.controller.cacaoBeanCostCents,
                                           ),
                                         ),
                                 icon: const Icon(Icons.send_outlined, size: 17),

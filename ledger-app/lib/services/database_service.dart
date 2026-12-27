@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import 'balance_chain.dart';
 
@@ -25,6 +26,7 @@ class SeedData2026 {
     'Андрей',
     'Андрей в расходы по отправке в Россию',
     'Приход Дима',
+    kDefaultBeanPurchaseCategory,
   ];
 
   static const List<({String category, int amountCents})> recurringExpenses = [
@@ -207,7 +209,7 @@ class DatabaseService {
     final path = p.join(dbPath, 'inca_ledger.db');
     _db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -255,6 +257,8 @@ class DatabaseService {
         entry_date TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
+        bean_kg REAL,
+        bean_rate_cents INTEGER,
         FOREIGN KEY (period_id) REFERENCES periods (id) ON DELETE CASCADE,
         FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL
       )
@@ -272,6 +276,18 @@ class DatabaseService {
         FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    await db.insert('app_settings', {
+      'key': 'cacao_bean_cost_cents',
+      'value': kDefaultCacaoCostPerKgCents.toString(),
+    });
 
     await _seed2026(db);
   }
@@ -309,6 +325,40 @@ class DatabaseService {
         ''');
         await _recalculateAndPersistChainWithDb(db);
       }
+    }
+
+    if (oldVersion < 3) {
+      final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+      final colNames = cols.map((r) => r['name'] as String).toSet();
+      if (!colNames.contains('bean_kg')) {
+        await db.execute('ALTER TABLE transactions ADD COLUMN bean_kg REAL');
+      }
+      if (!colNames.contains('bean_rate_cents')) {
+        await db.execute('ALTER TABLE transactions ADD COLUMN bean_rate_cents INTEGER');
+      }
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
+      await db.insert(
+        'app_settings',
+        {
+          'key': 'cacao_bean_cost_cents',
+          'value': kDefaultCacaoCostPerKgCents.toString(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await db.insert(
+        'categories',
+        {
+          'name': kDefaultBeanPurchaseCategory,
+          'usage_count': 0,
+          'created_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     }
   }
 
@@ -526,6 +576,27 @@ class DatabaseService {
     await db.delete('categories', where: 'id = ?', whereArgs: [categoryId]);
   }
 
+  Future<int> getCacaoBeanCostCents() async {
+    final db = await database;
+    final rows = await db.query(
+      'app_settings',
+      where: 'key = ?',
+      whereArgs: ['cacao_bean_cost_cents'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return kDefaultCacaoCostPerKgCents;
+    return int.tryParse(rows.first['value'] as String) ?? kDefaultCacaoCostPerKgCents;
+  }
+
+  Future<void> setCacaoBeanCostCents(int cents) async {
+    final db = await database;
+    await db.insert(
+      'app_settings',
+      {'key': 'cacao_bean_cost_cents', 'value': cents.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   Future<int> createTransaction({
     required int periodId,
     required TransactionType type,
@@ -534,6 +605,8 @@ class DatabaseService {
     String? comment,
     String? photoPath,
     String? entryDate,
+    double? beanKg,
+    int? beanRateCents,
   }) async {
     final db = await database;
     final category = await ensureCategory(categoryName);
@@ -555,6 +628,8 @@ class DatabaseService {
       'entry_date': entryDate,
       'sort_order': nextOrder,
       'created_at': DateTime.now().toIso8601String(),
+      'bean_kg': beanKg,
+      'bean_rate_cents': beanRateCents,
     });
 
     await db.rawUpdate(
@@ -573,6 +648,8 @@ class DatabaseService {
     String? comment,
     String? photoPath,
     String? entryDate,
+    double? beanKg,
+    int? beanRateCents,
   }) async {
     final db = await database;
     final category = await ensureCategory(categoryName);
@@ -588,6 +665,8 @@ class DatabaseService {
         'comment': cleanedComment,
         'photo_path': photoPath,
         'entry_date': entryDate,
+        'bean_kg': beanKg,
+        'bean_rate_cents': beanRateCents,
       },
       where: 'id = ?',
       whereArgs: [id],
@@ -811,11 +890,15 @@ class DatabaseService {
     final categories = await getCategories();
     final transactions = await getAllTransactions();
     final recurring = await getRecurringExpenses();
+    final beanCostCents = await getCacaoBeanCostCents();
 
     final payload = {
       'app': 'Ledger',
-      'schema_version': 1,
+      'schema_version': 2,
       'exported_at': DateTime.now().toIso8601String(),
+      'settings': {
+        'cacao_bean_cost_cents': beanCostCents,
+      },
       'periods': periods.map((e) => e.toMap()).toList(),
       'categories': categories.map((e) => e.toMap()).toList(),
       'transactions': transactions.map((e) => e.toMap()).toList(),
@@ -836,6 +919,7 @@ class DatabaseService {
     if (periodsRaw is! List || categoriesRaw is! List || txRaw is! List || recRaw is! List) {
       throw const FormatException('В резервной копии отсутствуют нужные разделы');
     }
+    final settingsRaw = decoded['settings'];
 
     final db = await database;
     await db.transaction((txn) async {
@@ -851,10 +935,23 @@ class DatabaseService {
         await txn.insert('periods', Map<String, Object?>.from(item as Map));
       }
       for (final item in txRaw) {
-        await txn.insert('transactions', Map<String, Object?>.from(item as Map));
+        final txMap = Map<String, Object?>.from(item as Map);
+        txMap.putIfAbsent('bean_kg', () => null);
+        txMap.putIfAbsent('bean_rate_cents', () => null);
+        await txn.insert('transactions', txMap);
       }
       for (final item in recRaw) {
         await txn.insert('recurring_expenses', Map<String, Object?>.from(item as Map));
+      }
+      if (settingsRaw is Map) {
+        final cost = settingsRaw['cacao_bean_cost_cents'];
+        if (cost is int && cost > 0) {
+          await txn.insert(
+            'app_settings',
+            {'key': 'cacao_bean_cost_cents', 'value': cost.toString()},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
       }
     });
     await recalculateAndPersistChain();

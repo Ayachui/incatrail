@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:inca_ledger/models/cacao_cost.dart';
 import 'package:inca_ledger/models/ledger_models.dart';
 import 'package:inca_ledger/services/balance_chain.dart';
 import 'package:inca_ledger/services/database_service.dart';
@@ -343,6 +344,100 @@ void main() {
       expect(text, contains('-\$168,25'));
       expect(text, contains('\$2\u00A0143,50'));
       expect(text, contains('ноябрь-декабрь 26'));
+    });
+
+    test('bean-purchase exports include all 5 cost-structure lines and batch totals', () async {
+      const ts = '2026-12-27T00:00:00Z';
+      const p1 = LedgerPeriod(
+        id: 1,
+        name: 'декабрь 26',
+        year: 2026,
+        sortOrder: 1,
+        openingBalanceCents: 0,
+        actualBalanceCents: 198700,
+        isApproved: false,
+        lockedClosingCents: null,
+        approvedAt: null,
+        createdAt: ts,
+      );
+      const txBean = LedgerTransaction(
+        id: 1,
+        periodId: 1,
+        type: TransactionType.income,
+        categoryId: 1,
+        categoryName: kDefaultBeanPurchaseCategory,
+        amountCents: 198700,
+        comment: 'Партия №1',
+        photoPath: null,
+        entryDate: null,
+        sortOrder: 1,
+        createdAt: ts,
+        beanKg: 100.0,
+        beanRateCents: 1987,
+      );
+      final chain = computePeriodChain([p1], {1: [txBean]});
+      expect(chain.first.totalBeanKg, 100.0);
+      expect(chain.first.totalBeanIncomeCents, 198700);
+
+      final text = generateTextReport(chain, cacaoBeanCostCents: 1987);
+      expect(text, contains('100 кг × \$19,87/кг'));
+      expect(text, contains('Зарплата — 16,78%'));
+      expect(text, contains('Электричество, обслуживание и амортизация — 18,88%'));
+      expect(text, contains('Аренда, интернет, вода — 12,84%'));
+      expect(text, contains('Упаковка — 1,17%'));
+      expect(text, contains('Маржа — 50,34%'));
+      expect(text, contains('Итого сухих бобов: 100 кг — \$1\u00A0987,00'));
+
+      final xlsxBytes = generateExcelBytes(chain, annualYear: 2026, cacaoBeanCostCents: 1987);
+      final decoded = Excel.decodeBytes(xlsxBytes);
+      final sheetText = decoded.tables['декабрь 26']!.rows
+          .expand((r) => r)
+          .map((c) => c?.value?.toString() ?? '')
+          .join(' | ');
+      expect(sheetText, contains('Себестоимость фиолетовых какао-бобов'));
+      expect(sheetText, contains('Сумма (100 кг)'));
+      expect(sheetText, contains('16,78%'));
+      expect(sheetText, contains('50,34%'));
+
+      final fontRegular = await File('assets/fonts/DejaVuSans.ttf').readAsBytes();
+      final fontBold = await File('assets/fonts/DejaVuSans-Bold.ttf').readAsBytes();
+      final pdfBytes = await generatePdfBytes(
+        chain,
+        fontRegular: Uint8List.fromList(fontRegular),
+        fontBold: Uint8List.fromList(fontBold),
+        includePhotos: false,
+        annualYear: 2026,
+        cacaoBeanCostCents: 1987,
+      );
+      expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
+    });
+  });
+
+  group('Purple Cacao Bean Cost', () {
+    test('parseKg, formatKgRu, and computeBeanIncomeCents', () {
+      expect(parseKg('100'), 100.0);
+      expect(parseKg('42,5 кг'), 42.5);
+      expect(parseKg('12.25'), 12.25);
+      expect(parseKg('0'), isNull);
+      expect(parseKg('-5'), isNull);
+      expect(parseKg(''), isNull);
+
+      expect(formatKgRu(100), '100 кг');
+      expect(formatKgRu(42.5), '42,5 кг');
+      expect(formatKgRu(12.25, withUnit: false), '12,25');
+
+      expect(computeBeanIncomeCents(100, 1987), 198700);
+      expect(computeBeanIncomeCents(42.5, 1987), 84448);
+    });
+
+    test('computeCacaoCostBreakdown preserves stated percentages and sums to exact cents', () {
+      final perKg = computeCacaoCostBreakdown(1987);
+      expect(perKg.length, 5);
+      expect(perKg.map((e) => e.percent).toList(), [16.78, 18.88, 12.84, 1.17, 50.34]);
+      expect(perKg.fold<int>(0, (a, e) => a + e.amountCents), 1987);
+
+      final batch100 = computeCacaoCostBreakdown(198700);
+      expect(batch100.fold<int>(0, (a, e) => a + e.amountCents), 198700);
     });
   });
 }

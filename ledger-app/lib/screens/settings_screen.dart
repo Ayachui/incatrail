@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/cacao_cost.dart';
 import '../models/ledger_models.dart';
 import '../services/export_service.dart';
 import '../state/ledger_controller.dart';
@@ -239,6 +240,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _editCacaoBeanCost() async {
+    final ctrl = TextEditingController(
+      text: formatPlainAmount(widget.controller.cacaoBeanCostCents, forInput: true),
+    );
+    final saved = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Себестоимость за 1 кг'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Фиолетовые какао-бобы (USD за 1 кг). Используется при добавлении покупки партнёром и в отчётах.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: tabularStyle(
+                const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              ),
+              decoration: const InputDecoration(
+                prefixText: '\$ ',
+                hintText: '19,87',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final cents = parseUsdToCents(ctrl.text, allowNegative: false);
+              if (cents != null && cents > 0) Navigator.of(ctx).pop(cents);
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved != null) {
+      await widget.controller.setCacaoBeanCostCents(saved);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Сохранено: ${formatUsd(saved)} / кг')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -249,6 +307,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final monthlyTotal = recurring
             .where((r) => r.isActive)
             .fold<int>(0, (sum, r) => sum + r.amountCents);
+        final beanCostCents = widget.controller.cacaoBeanCostCents;
+        final beanBreakdown = computeCacaoCostBreakdown(beanCostCents);
 
         return Scaffold(
           appBar: AppBar(
@@ -260,6 +320,109 @@ class _SettingsScreenState extends State<SettingsScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
             children: [
+              // Purple Cacao Bean Cost Section
+              const Text(
+                'СЕБЕСТОИМОСТЬ КАКАО-БОБОВ',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Фиолетовые какао-бобы (1 кг)',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  formatUsd(beanCostCents),
+                                  style: tabularStyle(
+                                    const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.brand,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _editCacaoBeanCost,
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('Изменить'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Структура себестоимости:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ...beanBreakdown.map((item) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.label} (${formatPercentRu(item.percent)})',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: item.isMargin ? FontWeight.w700 : FontWeight.w500,
+                                      color: item.isMargin
+                                          ? AppColors.income
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatUsd(item.amountCents),
+                                  style: tabularStyle(
+                                    TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: item.isMargin
+                                          ? AppColors.income
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+
               // Recurring Expenses Section
               Row(
                 children: [
