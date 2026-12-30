@@ -9,10 +9,68 @@ export function buildIncaRootJsonLd() {
         "@id": `${INCA_SITE_URL}/#organization`,
         name: "The Inca Trail Foods",
         alternateName: ["The Inca Trail Foods / Cacao Zamora", "Cacao Zamora"],
+        description:
+          "B2B producer and exporter of unfermented heirloom Cacao Nacional from Zamora-Chinchipe, Ecuador. FMAD 7-hour tree-to-bean stabilization, 0% fermentation, preserved anthocyanins, and Base L2 NFT lot traceability.",
         url: `${INCA_SITE_URL}/`,
         logo: `${INCA_SITE_URL}/logo-tit-mark.png`,
         email: "info@incatrailfoods.com",
         telephone: "+593982873007",
+        areaServed: "Worldwide",
+        knowsAbout: [
+          "Unfermented heirloom Cacao Nacional",
+          "FMAD (Fast Modified Atmosphere Dehydration)",
+          "High-anthocyanin and polyphenol-rich cacao",
+          "Zamora-Chinchipe Ecuadorian cacao terroir",
+          "Base L2 NFT agricultural lot traceability",
+          "B2B wholesale ceremonial and specialty cacao",
+        ],
+        contactPoint: {
+          "@type": "ContactPoint",
+          contactType: "sales",
+          email: "info@incatrailfoods.com",
+          telephone: "+593982873007",
+          availableLanguage: ["en", "es", "ru"],
+          url: `${INCA_SITE_URL}/products`,
+        },
+        hasOfferCatalog: {
+          "@type": "OfferCatalog",
+          name: "Purple Gold Cacao B2B Catalog & Portfolios",
+          url: `${INCA_SITE_URL}/products`,
+          itemListElement: [
+            {
+              "@type": "Offer",
+              itemOffered: {
+                "@type": "Product",
+                name: "Purple Gold — Unfermented Heirloom Nacional Cacao (FMAD)",
+                url: `${INCA_SITE_URL}/products`,
+              },
+            },
+            {
+              "@type": "Offer",
+              itemOffered: {
+                "@type": "DigitalDocument",
+                name: "The Inca Trail Foods B2B Portfolio v4 (English)",
+                url: `${INCA_SITE_URL}/the-inca-trail-b2b-portfolio-v4-en.pdf`,
+              },
+            },
+            {
+              "@type": "Offer",
+              itemOffered: {
+                "@type": "DigitalDocument",
+                name: "The Inca Trail Foods B2B Portfolio v4 (Español)",
+                url: `${INCA_SITE_URL}/the-inca-trail-b2b-portfolio-v4-es.pdf`,
+              },
+            },
+            {
+              "@type": "Offer",
+              itemOffered: {
+                "@type": "DigitalDocument",
+                name: "The Inca Trail Foods B2B Portfolio v4 (Русский)",
+                url: `${INCA_SITE_URL}/the-inca-trail-b2b-portfolio-v4-ru.pdf`,
+              },
+            },
+          ],
+        },
         address: {
           "@type": "PostalAddress",
           addressLocality: "Zamora",
@@ -36,6 +94,8 @@ export function buildIncaRootJsonLd() {
         "@type": "WebSite",
         "@id": `${INCA_SITE_URL}/#website`,
         name: "The Inca Trail Foods — Purple Gold Cacao",
+        description:
+          "Original Nacional cacao from Zamora-Chinchipe, Ecuador with 7-hour FMAD stabilization, zero fermentation, and public Base L2 lot traceability passports.",
         url: `${INCA_SITE_URL}/`,
         inLanguage: ["es", "en", "ru"],
         publisher: {
@@ -53,6 +113,7 @@ export function buildIncaHomeJsonLd() {
       {
         "@type": "Product",
         name: "Purple Gold — Unfermented Heirloom Nacional Cacao (FMAD)",
+        category: "B2B Raw Cacao / Unfermented Heirloom Cacao",
         image: `${INCA_SITE_URL}/opengraph-image`,
         description:
           "0% fermented unroasted heirloom Cacao Nacional from Zamora-Chinchipe, Ecuador stabilized within 7 hours tree-to-bean via FMAD technology to preserve native anthocyanins, epicatechin, and living polyphenols for B2B wholesale, chocolatiers, functional nutrition, and ceremonial supply.",
@@ -64,6 +125,38 @@ export function buildIncaHomeJsonLd() {
           "@type": "Country",
           name: "Ecuador",
         },
+        additionalProperty: [
+          {
+            "@type": "PropertyValue",
+            name: "Fermentation",
+            value: "0%",
+          },
+          {
+            "@type": "PropertyValue",
+            name: "Processing Technology",
+            value: "FMAD (Fast Modified Atmosphere Dehydration)",
+          },
+          {
+            "@type": "PropertyValue",
+            name: "Tree-to-Bean Cycle",
+            value: "7 hours",
+          },
+          {
+            "@type": "PropertyValue",
+            name: "Target Moisture",
+            value: "6–7%",
+          },
+          {
+            "@type": "PropertyValue",
+            name: "Origin Elevation",
+            value: "Zamora-Chinchipe Amazon highlands, Ecuador",
+          },
+          {
+            "@type": "PropertyValue",
+            name: "Lot Traceability",
+            value: "Public QR + Base L2 NFT passport (incatrailfoods.com/trace)",
+          },
+        ],
         offers: {
           "@type": "AggregateOffer",
           priceCurrency: "USD",

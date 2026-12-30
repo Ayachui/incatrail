@@ -1,0 +1,32 @@
+# The Inca Trail Foods — Purple Gold Cacao
+
+> B2B producer and exporter of unfermented, unroasted heirloom Cacao Nacional from the Amazon highlands of Zamora-Chinchipe, Ecuador. Stabilized within a 7-hour tree-to-bean cycle using FMAD (Fast Modified Atmosphere Dehydration) technology to preserve native anthocyanins, epicatechin, theobromine, and living polyphenols — with Base L2 NFT lot traceability.
+
+Languages: Spanish, English, Russian.
+Origin: Zamora, Zamora-Chinchipe, Ecuador.
+B2B Contact: info@incatrailfoods.com | WhatsApp: +593 98 287 3007 (https://wa.me/593982873007)
+
+## Key Public Pages
+
+- [Home — Purple Gold Cacao](https://incatrailfoods.com/): Overview of FMAD 0% fermentation heirloom Nacional cacao, biochemistry, and B2B FAQ.
+- [Live Lot Reserve (B2B Inventory)](https://incatrailfoods.com/products): Live warehouse kilogram availability, evaluation sample requests, and wholesale reservations.
+- [Lot Traceability Passports](https://incatrailfoods.com/trace/): Public origin, farm coordinates, FMAD telemetry, moisture readings, and Base L2 NFT proofs per harvest lot (`/trace/<batchId>`).
+
+## Downloadable B2B Portfolios
+
+- [B2B Portfolio v4 (English PDF)](https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-en.pdf)
+- [B2B Portfolio v4 (Español PDF)](https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-es.pdf)
+- [B2B Portfolio v4 (Русский PDF)](https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-ru.pdf)
+
+## Ecosystem Properties
+
+- [ORO PÚRPURA (DTC Ecuador)](https://oropurpura.incatrailfoods.com/): Numbered retail blocks of living unfermented purple cacao paste with Amazonian spice synergy, shipped nationwide across Ecuador.
+- [Familia Tzunki](https://www.tzunki.com/): Ancestral Shuar healing family portal, community initiatives, and regenerative $TZNK ecosystem on Base.
+- [YouTube — Hermanos del Abuelo](https://www.youtube.com/@hermanosdelabuelo)
+- [Facebook](https://facebook.com/eugenio.ec)
+- [TikTok](https://tiktok.com/@ayachui.ec)
+
+## Full Context
+
+- [Extended LLM Summary](https://incatrailfoods.com/llms-full.txt): Detailed product specifications, FMAD process, FAQ, and B2B inquiry guide.
+- Private tools (`/admin`, `/api/`, `/life`, `/pastacalc`, `/lab`) are intentionally excluded from crawling and indexing.

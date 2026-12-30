@@ -89,6 +89,20 @@ const nextConfig = {
       { source: "/life/:path*", headers: noIndex },
       { source: "/pastacalc", headers: noIndex },
       { source: "/pastacalc/:path*", headers: noIndex },
+      {
+        source: "/llms.txt",
+        headers: [
+          { key: "Content-Type", value: "text/plain; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600" },
+        ],
+      },
+      {
+        source: "/llms-full.txt",
+        headers: [
+          { key: "Content-Type", value: "text/plain; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600" },
+        ],
+      },
     ];
   },
 };

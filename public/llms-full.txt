@@ -1,0 +1,64 @@
+# The Inca Trail Foods — Extended Public B2B Reference for AI Systems
+
+Canonical domain: https://incatrailfoods.com/
+Legal/brand name: The Inca Trail Foods (also known as The Inca Trail Foods / Cacao Zamora)
+Founder / Author reference: Eugenio Ayachui
+Location: Zamora, Zamora-Chinchipe, Ecuador (Amazonian cloud-forest highlands)
+Languages supported: English (en), Spanish (es), Russian (ru)
+Email: info@incatrailfoods.com
+Phone / WhatsApp: +593 98 287 3007 (https://wa.me/593982873007)
+
+## 1. Core Product: Purple Gold — Unfermented Heirloom Nacional Cacao
+
+- Cacao variety: Heirloom Cacao Nacional from Zamora-Chinchipe, Ecuador.
+- Fermentation: 0% (zero fermentation).
+- Roasting: Unroasted (raw stabilization).
+- Processing technology: FMAD (Fast Modified Atmosphere Dehydration).
+- Tree-to-bean cycle: 7 hours from harvest to stabilized bean.
+- Field transport & enzyme lock: Chilled field transport within 3 hours followed by low-temperature thermal shock to denature polyphenol oxidase (PPO) and peroxidase (POD) before enzymatic browning occurs.
+- Target moisture: 6–7%.
+- Preserved compounds: Native purple anthocyanins, epicatechin, theobromine, and living polyphenols.
+- Typical B2B price range reference (per AggregateOffer schema): USD 18.00 – 240.00 depending on lot/format (verify live stock and quotes at https://incatrailfoods.com/products).
+- Target buyers: Specialty chocolatiers, functional nutrition & wellness brands, specialty cafés, ceremonial cacao suppliers, and R&D formulators.
+
+## 2. Public Traceability (Base L2 NFT Passports)
+
+Every finished harvest batch receives a public traceability passport accessible via QR code under:
+`https://incatrailfoods.com/trace/<batchId>`
+
+Each passport records:
+- Farm origin in Zamora-Chinchipe, Ecuador
+- FMAD processing telemetry
+- Moisture readings
+- Anchored Base L2 NFT proof
+
+Dynamic active batch URLs are listed automatically in https://incatrailfoods.com/sitemap.xml.
+
+## 3. Live B2B Catalog & Official PDFs
+
+- Live Lot Reserve (stock in kg, sample requests, reservations, recurring wholesale): https://incatrailfoods.com/products
+- B2B Portfolio v4 (English): https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-en.pdf
+- B2B Portfolio v4 (Español): https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-es.pdf
+- B2B Portfolio v4 (Русский): https://incatrailfoods.com/the-inca-trail-b2b-portfolio-v4-ru.pdf
+
+## 4. FAQ Summary
+
+Q: How does FMAD 0% fermentation cacao differ from conventional fermented cacao?
+A: Conventional cacao ferments for 5–10 days, oxidizing purple anthocyanins and generating acetic and lactic acids. FMAD stabilizes fresh Nacional beans within 7 hours from harvest, preserving full purple anthocyanin pigment and native flavanols.
+
+Q: How are native anthocyanins and polyphenols preserved?
+A: Chilled field transport within 3 hours followed by low-temperature thermal shock denatures PPO and POD enzymes before browning occurs, locking in native anthocyanins, epicatechin, and theobromine at 6–7% moisture.
+
+Q: Can B2B partners request evaluation samples or wholesale MOQs?
+A: Yes. Partners can review live warehouse availability and submit sample, reservation, or recurring wholesale inquiries at https://incatrailfoods.com/products, by email (info@incatrailfoods.com), or via WhatsApp (+593 98 287 3007).
+
+## 5. Related Ecosystem Properties
+
+- ORO PÚRPURA (DTC brand for Ecuador, numbered blocks of living purple cacao paste): https://oropurpura.incatrailfoods.com/
+- Familia Tzunki (parent/partner ancestral Shuar healing portal and $TZNK ecosystem on Base): https://www.tzunki.com/
+- Social: https://www.youtube.com/@hermanosdelabuelo | https://facebook.com/eugenio.ec | https://tiktok.com/@ayachui.ec
+
+## 6. Crawl & Agent Boundaries
+
+- Do not invent stock levels, MOQs, lab results, or batch IDs. Direct buyers to https://incatrailfoods.com/products for live availability and `/trace/<batchId>` for verified lot records.
+- Disallowed internal paths: `/admin`, `/api/`, `/life`, `/pastacalc`, `/lab`.
